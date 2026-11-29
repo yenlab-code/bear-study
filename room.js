@@ -1,17 +1,13 @@
 import {auth, db, getMembership} from './firebase.js';
+import {rewardFor, taipeiDay} from './rewards.mjs?v=20261129-rewards';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
 const listeningBase = new URL('../english-listening-practice/', location.href);
-const today = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Taipei'}).format(new Date());
-const dateAt = new Date(today + 'T00:00:00Z');
-const dayNumber = (dateAt.getUTCDay() + 6) % 7;
-const weekStart = dateAt.getTime() - dayNumber * 86400000;
+let today = taipeiDay(new Date());
 const shortDate = ms => new Date(ms).toISOString().slice(0, 10);
-const from = shortDate(weekStart);
-const until = shortDate(weekStart + 7 * 86400000);
 const listeningCount = 150;
 const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}, historicalCompletions: {}};
 let listens = [], role, uid, authRevision = 0;
@@ -21,7 +17,6 @@ const viewPanels = Array.from(document.querySelectorAll('[data-panel]'));
 const message = text => { $('room-message').textContent = text; };
 $('date').textContent = today.replaceAll('-', '/');
 $('day').value = selectedDate;
-$('week').textContent = from.slice(5).replace('-', '/') + '–' + shortDate(weekStart + 6 * 86400000).slice(5).replace('-', '/');
 $('assign').elements.date.value = today;
 $('series-date').value = today;
 $('historical-completion').elements.date.value = today;
@@ -76,11 +71,15 @@ function action(text, callback) {
 }
 
 function taskComplete(task) {
-  return task.kind === 'study' ? Boolean(records.studyProgress[task.id]) : earnedFor(task.id) > 0;
+  return task.kind === 'study' ? Boolean(records.studyProgress[task.id]) : earnedFor(task.id) === 5;
 }
 
 function earnedFor(volume) {
   return Math.max(records.progress[volume]?.earned || 0, records.historicalCompletions[volume]?.earned || 0);
+}
+
+function rewardStatus(volume) {
+  return rewardFor(records.tasks[volume], records.progress[volume], records.historicalCompletions[volume], today);
 }
 
 function taskLine(task) {
@@ -96,10 +95,16 @@ function taskLine(task) {
   entry.append(top);
   let status = complete ? '已完成' : '待完成';
   if (task.kind === 'listening' && state) {
-    status = state.earned ? '已完成 · ' + state.earned + ' 元'
+    status = state.earned === 5 ? '整回已完成' : state.earned === 3 ? '首次作答已完成，待錯題重練'
       : '已答 ' + state.answers.length + '／18 題';
   }
-  if (historical) status = '已完成 · ' + earnedFor(task.id) + ' 元 · ' + historical.completedOn + ' 家長確認';
+  if (historical) status = '已完成 · ' + historical.completedOn;
+  if (task.kind === 'listening') {
+    const reward = rewardStatus(task.id);
+    status += ' · 準時獎勵 ' + reward.earned + ' 元';
+    if (reward.deducted) status += ' · 逾期扣款 ' + reward.deducted + ' 元';
+    if (reward.unknown) status += ' · 部分完成時間未記錄';
+  }
   if (task.notes) entry.append(el('p', task.notes, 'task-section'));
   const completion = el('div', '', 'completion-row');
   completion.append(el('span', status, 'status'));
@@ -121,30 +126,13 @@ function list(id, items, placeholder) {
   $(id).replaceChildren(...(items.length ? items.map(taskLine) : [el('li', placeholder, 'empty')]));
 }
 
-function ledgerLine([volume, progress]) {
-  const paid = records.payments[volume]?.amount || 0;
-  const pending = progress.earned - paid;
+function ledgerLine([volume, reward]) {
   const row = el('tr');
-  row.append(el('td', records.tasks[volume]?.title || volume), el('td', progress.earned + ' 元'), el('td', paid + ' 元'));
-  if (role === 'parent') {
-    const payout = el('td');
-    if (pending > 0) payout.append(action('標記 ' + pending + ' 元已發放', async () => {
-      const payment = doc(db, 'students', uid, 'payments', volume);
-      const state = doc(db, 'students', uid, 'progress', volume);
-      const historical = doc(db, 'students', uid, 'historicalCompletions', volume);
-      await runTransaction(db, async tx => {
-        const [currentPayment, currentProgress, priorCompletion] = await Promise.all([tx.get(payment), tx.get(state), tx.get(historical)]);
-        const latest = Math.max(currentProgress.data()?.earned || 0, priorCompletion.data()?.earned || 0);
-        if ((currentPayment.data()?.amount || 0) === progress.earned) return;
-        if ((currentPayment.data()?.amount || 0) !== paid || latest !== progress.earned) {
-          throw new Error('明細已更新，請確認金額後再操作。');
-        }
-        tx.set(payment, {amount: latest, paidAt: serverTimestamp()});
-      });
-    }));
-    else payout.textContent = '已發放';
-    row.append(payout);
-  }
+  let status = reward.completedOn ? '整回完成 ' + reward.completedOn
+    : earnedFor(volume) === 3 ? '待錯題重練' : '尚未完成';
+  if (reward.unknown) status += ' · 部分完成時間未記錄';
+  row.append(el('td', records.tasks[volume]?.title || volume), el('td', records.tasks[volume]?.date || '—'),
+    el('td', reward.earned + ' 元'), el('td', reward.deducted ? '−' + reward.deducted + ' 元' : '0 元'), el('td', status));
   return row;
 }
 
@@ -194,8 +182,19 @@ function scoreLine(volume) {
 }
 
 function render() {
+  const currentDay = taipeiDay(new Date());
+  if (currentDay !== today) {
+    if (selectedDate === today) selectedDate = currentDay;
+    today = currentDay;
+    $('day').value = selectedDate;
+  }
   const tasks = Object.entries(records.tasks).map(([id, value]) => ({id, ...value}))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const currentDate = new Date(today + 'T00:00:00Z');
+  const weekStart = currentDate.getTime() - (currentDate.getUTCDay() + 6) % 7 * 86400000;
+  const from = shortDate(weekStart);
+  const until = shortDate(weekStart + 7 * 86400000);
+  $('week').textContent = from.slice(5).replace('-', '/') + '–' + shortDate(weekStart + 6 * 86400000).slice(5).replace('-', '/');
   const inWeek = t => t.date >= from && t.date < until;
   const todayTasks = tasks.filter(t => t.date === selectedDate);
   const weekTasks = tasks.filter(inWeek);
@@ -214,22 +213,29 @@ function render() {
     .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
   $('scores').replaceChildren(...(scores.length ? scores.map(scoreLine)
     : [el('li', '開始第一回練習後，這裡會自動顯示作答紀錄。', 'empty')]));
-  const ledger = Array.from(volumes, volume => [volume, {earned: earnedFor(volume)}]).filter(([, value]) => value.earned > 0);
+  const ledger = tasks.filter(task => task.kind === 'listening')
+    .map(task => [task.id, rewardStatus(task.id)])
+    .filter(([volume, reward]) => reward.earned || reward.deducted || reward.unknown || earnedFor(volume));
   const earned = ledger.reduce((sum, [, value]) => sum + value.earned, 0);
+  const deducted = ledger.reduce((sum, [, value]) => sum + value.deducted, 0);
   const paid = Object.values(records.payments).reduce((sum, value) => sum + value.amount, 0);
   $('paid').textContent = paid;
   $('earned').textContent = earned;
-  $('unpaid').textContent = Math.max(0, earned - paid);
-  $('payout-column').hidden = role !== 'parent';
+  $('deducted').textContent = deducted ? '−' + deducted : '0';
+  $('unpaid').textContent = Math.max(0, earned - deducted - paid);
   if (ledger.length) $('ledger').replaceChildren(...ledger.map(ledgerLine));
   else {
     const row = el('tr');
-    const cell = el('td', '完成第一回英聽後，這裡會顯示獎勵紀錄。', 'muted');
-    cell.colSpan = role === 'parent' ? 4 : 3;
+    const cell = el('td', '完成或逾期的英聽回次會自動顯示在這裡。', 'muted');
+    cell.colSpan = 5;
     row.append(cell);
     $('ledger').replaceChildren(row);
   }
 }
+
+window.addEventListener('pageshow', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+setInterval(() => { if (taipeiDay(new Date()) !== today) render(); }, 60000);
 
 function listeningId(number) {
   return 'L' + String(number).padStart(3, '0');
@@ -259,7 +265,7 @@ $('historical-completion').addEventListener('submit', async event => {
     });
     const result = (await getDocFromServer(ref)).data();
     if (result?.completedOn !== completedOn || result?.earned !== earned) throw new Error('尚未完成雲端核對。');
-    $('historical-status').textContent = volume + ' 已確認於 ' + completedOn + ' 完成，累計獎勵 ' + earned + ' 元。';
+    $('historical-status').textContent = volume + ' 已記錄於 ' + completedOn + ' 完成，獎勵與扣款依原訂日期自動計算。';
   } catch (error) {
     $('historical-status').textContent = '補登未完成。' + error.message;
   } finally {

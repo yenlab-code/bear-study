@@ -65,7 +65,12 @@ export async function connectPlayer(bank, onStatus) {
             const current = snapshot.data() || null;
             const next = applyProgress(current, item.event, task);
             if (!next) return {state: current, conflict: true};
-            if (next !== current) tx.set(progressRef, {...next, updatedAt: serverTimestamp()});
+            if (next !== current) {
+              const saved = {...next, updatedAt: serverTimestamp()};
+              if ((current?.earned || 0) === 0 && next.earned >= 3) saved.firstCompletedAt = serverTimestamp();
+              if ((current?.earned || 0) < 5 && next.earned === 5) saved.completedAt = serverTimestamp();
+              tx.set(progressRef, saved);
+            }
             return {state: next, conflict: false};
           });
         } catch (error) {
