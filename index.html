@@ -99,6 +99,11 @@
       <p id="room-message" class="message" role="status"></p>
       <section id="today-view" class="layout" data-panel="today" aria-labelledby="today-tasks-title">
         <div>
+          <section id="overdue-section" aria-labelledby="overdue-title" hidden>
+            <h2 id="overdue-title">待補練習</h2>
+            <p class="notice">依原訂日期排列；整回及必要的錯題重練完成後，就會從這裡移除。當日任務照原排程顯示。</p>
+            <ul id="overdue" class="task-list"></ul>
+          </section>
           <h2 id="today-tasks-title">當日任務</h2>
           <ul id="today" class="task-list"></ul>
         </div>
@@ -156,6 +161,6 @@
       </section>
     </div>
   </main>
-  <script type="module" src="./room.js?v=20261129-rewards"></script>
+  <script type="module" src="./room.js?v=20261129-overdue"></script>
 </body>
 </html>
