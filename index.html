@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261129-scores">
+  <title>Liam 的小熊讀書室</title>
+  <link rel="stylesheet" href="./styles.css?v=20261129-date">
 </head>
 <body>
   <header>
@@ -38,7 +38,7 @@
       </g>
       <path class="sparkle" d="M12 20 L14 15 L16 20 L21 22 L16 24 L14 29 L12 24 L7 22 Z" fill="#f4b96a"/>
     </svg>
-    <div><h1>小熊讀書室</h1><small>一步一步完成今天的練習</small></div>
+    <div><h1>Liam 的小熊讀書室</h1><small>一步一步完成今天的練習</small></div>
   </header>
   <main>
     <section class="panel countdown-panel" aria-labelledby="today-title">
@@ -88,9 +88,13 @@
         <button class="active" type="button" data-view="today" aria-controls="today-view" aria-pressed="true">當日任務</button>
         <button type="button" data-view="week" aria-controls="week-view" aria-pressed="false">本週計畫</button>
         <button type="button" data-view="scores" aria-controls="scores-view" aria-pressed="false">英聽成績</button>
-        <button type="button" data-view="other" aria-controls="other-section" aria-pressed="false">其他日期</button>
         <button id="parent-tab" type="button" data-view="parent" aria-controls="parent-tools" aria-pressed="false" hidden>家長安排</button>
       </nav>
+      <div class="toolbar">
+        <label for="day">查看日期</label>
+        <input id="day" type="date">
+        <button id="todayBtn" type="button">今天</button>
+      </div>
       <p id="room-message" class="message" role="status"></p>
       <section id="today-view" class="layout" data-panel="today" aria-labelledby="today-tasks-title">
         <div>
@@ -111,10 +115,6 @@
       <section id="week-view" data-panel="week" aria-labelledby="week-title" hidden>
         <div class="section-title"><h2 id="week-title">本週計畫</h2><span id="week" class="muted"></span></div>
         <ul id="weekly" class="task-list"></ul>
-      </section>
-      <section id="other-section" data-panel="other" aria-labelledby="other-title" hidden>
-        <h2 id="other-title">其他日期的任務</h2>
-        <ul id="other" class="task-list"></ul>
       </section>
       <section id="scores-view" data-panel="scores" aria-labelledby="scores-title" hidden>
         <h2 id="scores-title">英聽成績</h2>
@@ -155,6 +155,6 @@
       </section>
     </div>
   </main>
-  <script type="module" src="./room.js?v=20261129-scores"></script>
+  <script type="module" src="./room.js?v=20261129-date"></script>
 </body>
 </html>
