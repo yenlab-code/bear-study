@@ -86,6 +86,7 @@ function taskLine(task) {
   const state = records.progress[task.id];
   const historical = records.historicalCompletions[task.id];
   const complete = taskComplete(task);
+  const overdue = task.kind === 'listening' && task.date < today && !complete;
   const entry = el('li', '', complete ? 'card done' : 'card');
   const top = el('div', '', 'card-top');
   const text = el('div');
@@ -93,12 +94,13 @@ function taskLine(task) {
   text.append(el('h3', task.title));
   top.append(text, el('span', task.date.slice(5).replace('-', '/'), 'duration'));
   entry.append(top);
+  if (overdue) entry.append(el('p', '原訂日期：' + task.date.replaceAll('-', '/'), 'task-section'));
   let status = complete ? '已完成' : '待完成';
   if (task.kind === 'listening' && state) {
     status = state.earned === 5 ? '整回已完成' : state.earned === 3 ? '首次作答已完成，待錯題重練'
       : '已答 ' + state.answers.length + '／18 題';
   }
-  if (historical) status = '已完成 · ' + historical.completedOn;
+  if (historical) status = (complete ? '已完成' : '首次作答已完成，待錯題重練') + ' · ' + historical.completedOn;
   if (task.kind === 'listening') {
     const reward = rewardStatus(task.id);
     status += ' · 準時獎勵 ' + reward.earned + ' 元';
@@ -109,7 +111,7 @@ function taskLine(task) {
   const completion = el('div', '', 'completion-row');
   completion.append(el('span', status, 'status'));
   if (role === 'student' && task.kind === 'listening') {
-    const you = el('a', historical ? '再次練習' : state?.earned === 3 ? '繼續訂正' : state?.earned === 5 ? '看練習結果' : state ? '繼續練習' : '開始英聽', 'action primary');
+    const you = el('a', historical && complete ? '再次練習' : earnedFor(task.id) === 3 ? '繼續訂正' : complete ? '看練習結果' : state ? '繼續練習' : '開始英聽', 'action primary');
     const url = new URL(task.id + '.html', listeningBase);
     url.searchParams.set('bearStudy', '1');
     you.href = url.href;
@@ -197,6 +199,7 @@ function render() {
   $('week').textContent = from.slice(5).replace('-', '/') + '–' + shortDate(weekStart + 6 * 86400000).slice(5).replace('-', '/');
   const inWeek = t => t.date >= from && t.date < until;
   const todayTasks = tasks.filter(t => t.date === selectedDate);
+  const overdueTasks = tasks.filter(t => t.kind === 'listening' && t.date < today && !taskComplete(t));
   const weekTasks = tasks.filter(inWeek);
   const completed = weekTasks.filter(taskComplete).length;
   $('today-title').textContent = selectedDate === today ? '今天的練習' : '選定日的練習';
@@ -206,6 +209,9 @@ function render() {
   $('week-pending').textContent = weekTasks.length - completed;
   $('week-progress').max = Math.max(1, weekTasks.length);
   $('week-progress').value = completed;
+  $('overdue-section').hidden = overdueTasks.length === 0;
+  $('overdue-title').textContent = '待補練習（' + overdueTasks.length + ' 回）';
+  $('overdue').replaceChildren(...overdueTasks.map(taskLine));
   list('today', todayTasks, selectedDate === today ? '今天沒有安排任務。' : '這一天沒有安排任務。');
   list('weekly', weekTasks.filter(t => t.date !== today), '本週其他日期尚無任務。');
   const volumes = new Set([...Object.keys(records.progress), ...Object.keys(records.historicalCompletions)]);
