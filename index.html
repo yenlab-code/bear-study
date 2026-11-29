@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261129-cap">
+  <link rel="stylesheet" href="./styles.css?v=20261129-plan">
 </head>
 <body>
   <header>
@@ -72,7 +72,7 @@
     <p class="notice" id="room-notice">登入讀書室後，就能接續上次的英聽進度。</p>
     <section class="panel account" aria-label="登入讀書室">
       <strong>家庭進度</strong>
-      <span id="account-state" class="account-status muted" aria-live="polite"></span>
+      <span id="account-state" class="account-status" aria-live="polite"></span>
       <div id="gate">
         <form id="login" class="account">
           <label>電子郵件 <input name="email" type="email" autocomplete="username" required></label>
@@ -117,6 +117,12 @@
       </section>
       <section id="parent-tools" class="panel" data-panel="parent" hidden>
         <h2>家長安排任務</h2>
+        <form id="assign-series" class="toolbar">
+          <label for="series-date">全套英聽起日</label>
+          <input id="series-date" name="date" type="date" required>
+          <button type="submit">安排第 1～150 回</button>
+        </form>
+        <p id="series-status" class="status" role="status"></p>
         <form id="assign">
           <div class="inputs">
             <label>任務類型<select name="kind"><option value="listening">英聽練習</option><option value="study">讀書任務</option></select></label>
@@ -130,6 +136,6 @@
       </section>
     </div>
   </main>
-  <script type="module" src="./room.js?v=20261129-cap"></script>
+  <script type="module" src="./room.js?v=20261129-plan"></script>
 </body>
 </html>
