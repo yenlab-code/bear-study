@@ -5,64 +5,131 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20261129-cap">
 </head>
 <body>
+  <header>
+    <svg class="bear study-bear" viewBox="0 0 128 128" role="img" aria-label="抱著書的小熊，正在讀書">
+      <g class="bear-float">
+        <circle cx="31" cy="36" r="14" fill="#cf9b73"/><circle cx="31" cy="36" r="8" fill="#f8d9bd"/>
+        <circle cx="97" cy="36" r="14" fill="#cf9b73"/><circle cx="97" cy="36" r="8" fill="#f8d9bd"/>
+        <ellipse cx="64" cy="68" rx="45" ry="44" fill="#dcaa81"/>
+        <ellipse cx="64" cy="82" rx="20" ry="14" fill="#f9e3cc"/>
+        <ellipse cx="64" cy="76" rx="5" ry="3.6" fill="#4a3b36"/>
+        <path d="M58 85 Q64 91 70 85" fill="none" stroke="#4a3b36" stroke-width="2.5" stroke-linecap="round"/>
+        <ellipse cx="34" cy="79" rx="6" ry="3" fill="#f49caf" opacity=".7"/>
+        <ellipse cx="94" cy="79" rx="6" ry="3" fill="#f49caf" opacity=".7"/>
+        <g class="bear-eyes" fill="#4a3b36"><circle cx="49" cy="62" r="3.5"/><circle cx="79" cy="62" r="3.5"/></g>
+        <g class="book">
+          <path d="M29 91 Q48 84 64 94 Q80 84 99 91 L99 117 Q79 110 64 119 Q49 110 29 117 Z" fill="#f6c86a" stroke="#76534a" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M33 94 Q49 88 64 98 L64 115 Q49 107 33 113 Z" fill="#fff8e9"/>
+          <path d="M95 94 Q79 88 64 98 L64 115 Q79 107 95 113 Z" fill="#fff8e9"/>
+          <path d="M64 98 L64 116 M39 98 Q48 96 55 100 M73 100 Q81 96 89 98 M39 104 Q48 102 55 106 M73 106 Q81 102 89 104" fill="none" stroke="#c99a73" stroke-width="1.7" stroke-linecap="round"/>
+          <path class="turning-page" d="M66 98 Q72 88 88 91 Q76 97 66 110 Z" fill="#fffdf6" stroke="#dfc7a5" stroke-width="1.3"/>
+        </g>
+        <ellipse cx="32" cy="103" rx="9" ry="5.5" fill="#dcaa81" transform="rotate(18 32 103)"/>
+        <ellipse cx="96" cy="103" rx="9" ry="5.5" fill="#dcaa81" transform="rotate(-18 96 103)"/>
+      </g>
+      <g class="pencil" transform="rotate(-17 107 25)">
+        <rect x="105" y="10" width="8" height="33" rx="2" fill="#a2d8bd" stroke="#50896d" stroke-width="1.5"/>
+        <path d="M105 42 L109 50 L113 42 Z" fill="#eed0a5" stroke="#76534a" stroke-width="1.2"/>
+        <path d="M108 47 L109 50 L110 47 Z" fill="#4a3b36"/>
+        <path d="M105 13 L113 13" stroke="#f7a0a1" stroke-width="5"/>
+      </g>
+      <path class="sparkle" d="M12 20 L14 15 L16 20 L21 22 L16 24 L14 29 L12 24 L7 22 Z" fill="#f4b96a"/>
+    </svg>
+    <div><h1>小熊讀書室</h1><small>一步一步完成今天的練習</small></div>
+  </header>
   <main>
-    <header>
-      <div class="title"><span class="bear" aria-hidden="true">🐻</span><h1>小熊讀書室</h1></div>
-      <button id="logout" class="quiet" hidden>登出</button>
-    </header>
-    <section id="gate" class="panel gate" aria-labelledby="login-title">
-      <h2 id="login-title">登入讀書室</h2>
-      <form id="login">
-        <label>電子郵件<input name="email" type="email" autocomplete="username" required></label>
-        <label>密碼<input name="password" type="password" autocomplete="current-password" required></label>
-        <button id="sign-in" type="submit">登入</button>
-      </form>
-      <p id="login-message" class="message" role="status"></p>
+    <section class="panel countdown-panel" aria-labelledby="today-title">
+      <div>
+        <p id="today-title">今天的練習</p>
+        <div class="countdown-total">
+          <strong id="date" class="countdown-number"></strong>
+          <span id="today-summary" class="muted"></span>
+        </div>
+      </div>
+    </section>
+    <section class="panel reward-panel" aria-labelledby="reward-title">
+      <h2 id="reward-title">小熊零用金</h2>
+      <p id="reward-signed-out" class="muted">登入後查看零用金。</p>
+      <div id="reward-summary" class="reward-grid" hidden>
+        <div><strong><span id="unpaid">0</span> 元</strong><span>目前待領</span></div>
+        <div><strong><span id="earned">0</span> 元</strong><span>累計獲得</span></div>
+        <div><strong><span id="paid">0</span> 元</strong><span>累計已領</span></div>
+      </div>
+      <details id="reward-details" hidden>
+        <summary>規則與明細</summary>
+        <p>完成指定英聽一回得 3 元，首次全對或完成錯題重練再加 2 元，每回最多 5 元。</p>
+        <div class="tablewrap reward-ledger">
+          <table>
+            <thead><tr><th scope="col">英聽練習</th><th scope="col">累計獲得</th><th scope="col">已領</th><th id="payout-column" scope="col" hidden>發放</th></tr></thead>
+            <tbody id="ledger"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+    <p class="notice" id="room-notice">登入讀書室後，就能接續上次的英聽進度。</p>
+    <section class="panel account" aria-label="登入讀書室">
+      <strong>家庭進度</strong>
+      <span id="account-state" class="account-status muted" aria-live="polite"></span>
+      <div id="gate">
+        <form id="login" class="account">
+          <label>電子郵件 <input name="email" type="email" autocomplete="username" required></label>
+          <label>密碼 <input name="password" type="password" autocomplete="current-password" required></label>
+          <button id="sign-in" type="submit">登入</button>
+        </form>
+        <p id="login-message" class="message" role="status"></p>
+      </div>
+      <button id="logout" type="button" hidden>登出</button>
     </section>
     <div id="room" hidden>
-      <div class="summary">
-        <section class="panel today">
-          <p id="date" class="meta"></p>
-          <h2>今日任務</h2>
-          <ul id="today"></ul>
-        </section>
-        <section class="panel reward">
-          <h2>小熊零用金</h2>
-          <div class="money"><strong id="unpaid">0</strong> 元待領</div>
-          <div class="paid">累計已領 <b id="paid">0</b> 元</div>
-        </section>
-      </div>
+      <nav aria-label="主選單">
+        <button class="active" type="button" data-view="today" aria-controls="today-view" aria-pressed="true">當日任務</button>
+        <button type="button" data-view="week" aria-controls="week-view" aria-pressed="false">本週計畫</button>
+        <button type="button" data-view="other" aria-controls="other-section" aria-pressed="false">其他日期</button>
+        <button id="parent-tab" type="button" data-view="parent" aria-controls="parent-tools" aria-pressed="false" hidden>家長安排</button>
+      </nav>
       <p id="room-message" class="message" role="status"></p>
-      <section class="panel">
-        <div class="section-title"><h2>本週計畫</h2><span id="week" class="meta"></span></div>
-        <ul id="weekly"></ul>
+      <section id="today-view" class="layout" data-panel="today" aria-labelledby="today-tasks-title">
+        <div>
+          <h2 id="today-tasks-title">當日任務</h2>
+          <ul id="today" class="task-list"></ul>
+        </div>
+        <aside>
+          <section class="panel" aria-labelledby="weekly-status-title">
+            <h2 id="weekly-status-title">本週進度</h2>
+            <div class="stats">
+              <div><strong id="week-completed">0</strong>已完成</div>
+              <div><strong id="week-pending">0</strong>待完成</div>
+              <progress id="week-progress" max="1" value="0" aria-label="本週任務完成比例"></progress>
+            </div>
+          </section>
+        </aside>
       </section>
-      <section id="parent-tools" class="panel" hidden>
+      <section id="week-view" data-panel="week" aria-labelledby="week-title" hidden>
+        <div class="section-title"><h2 id="week-title">本週計畫</h2><span id="week" class="muted"></span></div>
+        <ul id="weekly" class="task-list"></ul>
+      </section>
+      <section id="other-section" data-panel="other" aria-labelledby="other-title" hidden>
+        <h2 id="other-title">其他日期的任務</h2>
+        <ul id="other" class="task-list"></ul>
+      </section>
+      <section id="parent-tools" class="panel" data-panel="parent" hidden>
         <h2>家長安排任務</h2>
         <form id="assign">
-          <div class="form-row">
+          <div class="inputs">
             <label>任務類型<select name="kind"><option value="listening">英聽練習</option><option value="study">讀書任務</option></select></label>
             <label>安排日期<input name="date" type="date" required></label>
             <label id="volume-field">英聽回次<input name="volume" type="number" min="1" max="99999" required></label>
             <label id="title-field" hidden>任務名稱<input name="title" maxlength="100"></label>
           </div>
-          <label>任務說明（選填）<textarea name="notes" rows="2" maxlength="800"></textarea></label>
-          <button type="submit">儲存任務</button>
+          <label class="note-label">任務說明（選填）<textarea name="notes" rows="2" maxlength="800"></textarea></label>
+          <div class="completion-row"><button class="primary" type="submit">儲存任務</button></div>
         </form>
-      </section>
-      <section class="panel">
-        <h2>獎勵明細</h2>
-        <ul id="ledger"></ul>
-      </section>
-      <section id="other-section" class="panel" hidden>
-        <h2>其他日期的任務</h2>
-        <ul id="other"></ul>
       </section>
     </div>
   </main>
-  <script type="module" src="./room.js"></script>
+  <script type="module" src="./room.js?v=20261129-cap"></script>
 </body>
 </html>
