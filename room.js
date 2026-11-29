@@ -1,6 +1,6 @@
 import {auth, db, getMembership} from './firebase.js';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import {collection, doc, getDoc, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
+import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
@@ -212,6 +212,15 @@ $('assign-series').addEventListener('submit', async event => {
       status.textContent = '已新增 ' + created + ' 筆回次，正在同步。';
     }
     const saved = new Map((await getDocsFromServer(tasks)).docs.map(d => [d.id, d.data()]));
+    const missingFromQuery = plan.filter(item => !saved.has(item.id));
+    // The shared collection listener can briefly lag a just-committed transaction.
+    for (let offset = 0; offset < missingFromQuery.length; offset += 8) {
+      const slice = missingFromQuery.slice(offset, offset + 8);
+      const confirmed = await Promise.all(slice.map(item => getDocFromServer(doc(tasks, item.id))));
+      for (const snapshot of confirmed) {
+        if (snapshot.exists()) saved.set(snapshot.id, snapshot.data());
+      }
+    }
     const scheduled = plan.filter(item => saved.get(item.id)?.kind === 'listening');
     if (scheduled.length !== plan.length) throw new Error('雲端目前有 ' + scheduled.length + ' 回，請再次執行核對。');
     const dates = scheduled.map(item => saved.get(item.id).date).sort();
