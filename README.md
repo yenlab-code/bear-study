@@ -10,7 +10,7 @@ GitHub Pages 提供登入網頁和讀書室。Firebase 專案 `yenlab-bear-study
 
 ## 發布驗證
 
-- GitHub Pages 網站預定路徑是同一個 `yenlab-code.github.io` 底下的 `/bear-study/`。播放器以這個相對位置載入同步程式。
+- GitHub Pages 網址為 [小熊讀書室](https://yenlab-code.github.io/bear-study/)。英聽播放器以同一網域的 `/bear-study/` 相對位置載入同步程式。
 - GitHub Pages 從 `gh-pages` 分支的根目錄提供檔案。儲存庫的 `main` 分支維護此專案。發布前執行 `git subtree split --prefix=site --branch=gh-pages`，再依一般 Git 流程推送分支。
 - Firestore 權限由此專案的 `firestore.rules` 維護。家長和學生都可以讀取分派給該學生的資料，只有學生可以增加作答，只有家長可以標記已發放。
 - 完成 18 題得 3 元，首次全對或錯題重練完成再加 2 元。交易重送依同一個作答 ID 和題號判斷，金額上限依學生和回次執行。
