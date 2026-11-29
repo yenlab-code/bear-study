@@ -8,6 +8,8 @@ GitHub Pages 提供登入網頁和讀書室。Firebase 專案 `yenlab-bear-study
 
 家長可安排英聽和一般讀書任務，並標記已發放的獎勵。學生從讀書室進入指定回次時，播放器以同一瀏覽器的 Firebase 登入狀態載入題目進度。公開英聽入口維持一般播放體驗。
 
+網站外已完成的練習，可在家長安排頁補登回次、完成日期、3 元或 5 元獎勵與依據，存在家庭權限控管的 `historicalCompletions`。網站作答與補登獎勵逐回取較高值，合計上限 5 元。相同內容再次儲存會沿用既有紀錄。
+
 ## 發布驗證
 
 - GitHub Pages 網址為 [小熊讀書室](https://yenlab-code.github.io/bear-study/)。英聽播放器以同一網域的 `/bear-study/` 相對位置載入同步程式。
