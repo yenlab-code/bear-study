@@ -16,6 +16,7 @@ const fake = uid => {
 const headers = user => ({'Content-Type': 'application/json',
   ...(user ? {Authorization: 'Bearer ' + (user === 'owner' ? user : fake(user))} : {})});
 function field(value) {
+  if (value?.timestampValue) return value;
   if (typeof value === 'string') return {stringValue: value};
   if (Number.isInteger(value)) return {integerValue: String(value)};
   if (Array.isArray(value)) return {arrayValue: {values: value.map(field)}};
@@ -24,12 +25,13 @@ function field(value) {
 async function save(path, data, user, expected, stamp) {
   const write = {update: {name: prefix + path,
     fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, field(v)]))}};
-  if (stamp) write.updateTransforms = [{fieldPath: stamp, setToServerValue: 'REQUEST_TIME'}];
+  if (stamp) write.updateTransforms = [stamp].flat().map(fieldPath => ({fieldPath, setToServerValue: 'REQUEST_TIME'}));
   const response = await fetch(base + '/documents:commit', {
     method: 'POST', headers: headers(user), body: JSON.stringify({writes: [write]})
   });
   const detail = await response.text();
   assert.equal(response.status, expected, path + ' ' + detail);
+  return JSON.parse(detail);
 }
 async function read(path, user, expected) {
   const response = await fetch(base + '/documents/' + path, {headers: headers(user)});
@@ -58,7 +60,11 @@ await save(progress, state, student, 200, 'updatedAt');
 for (let i = 0; i < 18; i++) {
   state = applyProgress(state, {kind: 'first', attempt, position: i, version: task.version,
     letter: i === 11 ? 'C' : 'A'}, task);
-  await save(progress, state, student, 200, 'updatedAt');
+  if (i === 17) {
+    await save(progress, state, student, 403, 'updatedAt');
+    const result = await save(progress, state, student, 200, ['updatedAt', 'firstCompletedAt']);
+    state.firstCompletedAt = result.writeResults[0].transformResults[1];
+  } else await save(progress, state, student, 200, 'updatedAt');
 }
 assert.equal(state.earned, 3);
 await save(payment, {amount: 3}, student, 403, 'paidAt');
@@ -68,7 +74,9 @@ await save(payment, {amount: 3}, parent, 403, 'paidAt');
 state = applyProgress(state, {kind: 'retry', attempt, position: 0, version: task.version,
   letter: 'A'}, task);
 assert.equal(state.earned, 5);
-await save(progress, state, student, 200, 'updatedAt');
+await save(progress, {...state, firstCompletedAt: {timestampValue: '2026-01-01T00:00:00Z'}}, student, 403, ['updatedAt', 'completedAt']);
+const completed = await save(progress, state, student, 200, ['updatedAt', 'completedAt']);
+state.completedAt = completed.writeResults[0].transformResults[1];
 await save(payment, {amount: 5}, parent, 200, 'paidAt');
 await save(progress, {...state, earned: 8}, student, 403, 'updatedAt');
 await read(progress, parent, 200);

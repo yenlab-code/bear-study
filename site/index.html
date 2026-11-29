@@ -54,16 +54,17 @@
       <h2 id="reward-title">小熊零用金</h2>
       <p id="reward-signed-out" class="muted">登入後查看零用金。</p>
       <div id="reward-summary" class="reward-grid" hidden>
-        <div><strong><span id="unpaid">0</span> 元</strong><span>目前待領</span></div>
-        <div><strong><span id="earned">0</span> 元</strong><span>累計獲得</span></div>
-        <div><strong><span id="paid">0</span> 元</strong><span>累計已領</span></div>
+        <div><span>準時獎勵</span><strong><span id="earned">0</span> 元</strong></div>
+        <div><span>逾期扣款</span><strong><span id="deducted">0</span> 元</strong></div>
+        <div><span>累積可領</span><strong><span id="unpaid">0</span> 元</strong></div>
       </div>
       <details id="reward-details" hidden>
         <summary>規則與明細</summary>
-        <p>完成指定英聽一回得 3 元，首次全對或完成錯題重練再加 2 元，每回最多 5 元。</p>
+        <p>原訂日期當天或提前完成首次作答得 3 元，當天或提前全對或完成錯題重練再加 2 元，每回最多 5 元。逾期後，每回每天扣 1 元，直到整回及必要的錯題重練完成；補完成當天停止累扣，逾期階段不補發獎勵。原訂日期當天尚未結束不扣款。獎勵與扣款依台灣日期自動計算，不需家長確認。</p>
+        <p class="muted">完成日期以連線同步成功的伺服器時間記錄。累積可領為準時獎勵減逾期扣款與已領款項，最低 0 元。累計已領 <span id="paid">0</span> 元。</p>
         <div class="tablewrap reward-ledger">
           <table>
-            <thead><tr><th scope="col">英聽練習</th><th scope="col">累計獲得</th><th scope="col">已領</th><th id="payout-column" scope="col" hidden>發放</th></tr></thead>
+            <thead><tr><th scope="col">英聽練習</th><th scope="col">原訂日期</th><th scope="col">準時獎勵</th><th scope="col">逾期扣款</th><th scope="col">完成狀態</th></tr></thead>
             <tbody id="ledger"></tbody>
           </table>
         </div>
@@ -155,6 +156,6 @@
       </section>
     </div>
   </main>
-  <script type="module" src="./room.js?v=20261129-date"></script>
+  <script type="module" src="./room.js?v=20261129-rewards"></script>
 </body>
 </html>

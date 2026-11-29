@@ -35,14 +35,23 @@ service cloud.firestore {
       return letter in ['A', 'B', 'C'];
     }
     function shape(p, task) {
-      return p.keys().hasOnly(['attempt', 'version', 'mode', 'answers', 'wrong', 'retry', 'earned', 'updatedAt'])
+      return p.keys().hasOnly(['attempt', 'version', 'mode', 'answers', 'wrong', 'retry', 'earned', 'updatedAt', 'firstCompletedAt', 'completedAt'])
         && p.attempt is string && p.attempt.matches('[a-z0-9-]{36}')
         && p.version == task.version && p.mode in ['exam', 'ear']
         && p.answers is list && p.wrong is list && p.retry is list
         && p.earned in [0, 3, 5] && p.updatedAt == request.time;
     }
     function blank(p) {
-      return p.answers == [] && p.wrong == [] && p.retry == [] && p.earned == 0;
+      return p.answers == [] && p.wrong == [] && p.retry == [] && p.earned == 0
+        && !p.keys().hasAny(['firstCompletedAt', 'completedAt']);
+    }
+    function stageTimes(old, p) {
+      return (old.earned == 0 && p.earned >= 3
+        ? p.firstCompletedAt == request.time
+        : p.get('firstCompletedAt', null) == old.get('firstCompletedAt', null))
+        && (old.earned < 5 && p.earned == 5
+        ? p.completedAt == request.time
+        : p.get('completedAt', null) == old.get('completedAt', null));
     }
     function answerNext(old, p, task) {
       let i = old.answers.size();
@@ -60,7 +69,7 @@ service cloud.firestore {
         && p.earned == (p.retry.size() == old.wrong.size() ? 5 : 3);
     }
     function advance(old, p, task) {
-      return p.version == old.version && p.mode == old.mode && p.attempt == old.attempt && (
+      return stageTimes(old, p) && p.version == old.version && p.mode == old.mode && p.attempt == old.attempt && (
         (old.answers.size() < 18 && p.answers.size() == old.answers.size() + 1 && answerNext(old, p, task))
         || (old.earned == 3 && old.retry.size() < old.wrong.size()
           && p.retry.size() == old.retry.size() + 1 && retryNext(old, p))
