@@ -1,6 +1,6 @@
 import {auth, db, getMembership} from './firebase.js';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import {collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
+import {collection, doc, getDoc, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
@@ -12,6 +12,7 @@ const weekStart = dateAt.getTime() - dayNumber * 86400000;
 const shortDate = ms => new Date(ms).toISOString().slice(0, 10);
 const from = shortDate(weekStart);
 const until = shortDate(weekStart + 7 * 86400000);
+const listeningCount = 150;
 const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}};
 let listens = [], role, uid, authRevision = 0;
 const viewButtons = Array.from(document.querySelectorAll('[data-view]'));
@@ -20,6 +21,7 @@ const message = text => { $('room-message').textContent = text; };
 $('date').textContent = today.replaceAll('-', '/');
 $('week').textContent = from.slice(5).replace('-', '/') + '–' + shortDate(weekStart + 6 * 86400000).slice(5).replace('-', '/');
 $('assign').elements.date.value = today;
+$('series-date').value = today;
 
 function setView(view) {
   for (const button of viewButtons) {
@@ -149,6 +151,79 @@ function render() {
   }
 }
 
+function listeningId(number) {
+  return 'L' + String(number).padStart(3, '0');
+}
+
+async function listeningTask(number, date, notes = '') {
+  const id = listeningId(number);
+  const response = await fetch(new URL(id + '.html', listeningBase));
+  if (!response.ok) throw new Error('第 ' + number + ' 回尚未載入，請核對發布狀態後再試。');
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const source = page.querySelector('script#bank-data');
+  const bank = source && JSON.parse(source.textContent);
+  if (bank?.volume !== id || !/^[a-f0-9]{64}$/.test(bank.sourceSha256) || bank.questions?.length !== 18
+      || bank.questions.some(q => !['A', 'B', 'C'].includes(q.answer))) {
+    throw new Error('第 ' + number + ' 回的題庫格式需要核對。');
+  }
+  return {kind: 'listening', title: '英聽第 ' + number + ' 回', date, notes,
+    version: bank.sourceSha256, keys: bank.questions.map(q => q.answer)};
+}
+
+$('assign-series').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (role !== 'parent') return;
+  const button = event.submitter;
+  const status = $('series-status');
+  const target = uid;
+  const start = $('series-date').value;
+  const startTime = Date.parse(start + 'T00:00:00Z');
+  if (!Number.isFinite(startTime) || shortDate(startTime) !== start) return;
+  const plan = Array.from({length: listeningCount}, (_, i) => ({
+    id: listeningId(i + 1), number: i + 1, date: shortDate(startTime + i * 86400000)
+  }));
+  button.disabled = true;
+  try {
+    status.textContent = '正在核對正式題庫與現有排程。';
+    const tasks = collection(db, 'students', target, 'tasks');
+    const wasAssigned = new Set((await getDocsFromServer(tasks)).docs.map(d => d.id));
+    const missing = plan.filter(item => !wasAssigned.has(item.id));
+    const ready = [];
+    for (let offset = 0; offset < missing.length; offset += 8) {
+      const slice = missing.slice(offset, offset + 8);
+      ready.push(...await Promise.all(slice.map(async item => ({
+        ref: doc(tasks, item.id), value: await listeningTask(item.number, item.date)
+      }))));
+      status.textContent = '已核對 ' + ready.length + '／' + missing.length + ' 筆待新增回次。';
+    }
+    let created = 0;
+    for (let offset = 0; offset < ready.length; offset += 8) {
+      const slice = ready.slice(offset, offset + 8);
+      created += await runTransaction(db, async tx => {
+        const existing = await Promise.all(slice.map(item => tx.get(item.ref)));
+        let count = 0;
+        for (const [i, item] of slice.entries()) {
+          if (existing[i].exists()) continue;
+          tx.set(item.ref, item.value);
+          count++;
+        }
+        return count;
+      });
+      status.textContent = '已新增 ' + created + ' 筆回次，正在同步。';
+    }
+    const saved = new Map((await getDocsFromServer(tasks)).docs.map(d => [d.id, d.data()]));
+    const scheduled = plan.filter(item => saved.get(item.id)?.kind === 'listening');
+    if (scheduled.length !== plan.length) throw new Error('雲端目前有 ' + scheduled.length + ' 回，請再次執行核對。');
+    const dates = scheduled.map(item => saved.get(item.id).date).sort();
+    status.textContent = '雲端已核對 ' + scheduled.length + ' 回，' + dates[0] + ' 至 ' + dates.at(-1)
+      + '。新增 ' + created + ' 回，保留原有 ' + (scheduled.length - created) + ' 回。';
+  } catch (error) {
+    status.textContent = '批次安排尚未完成。' + error.message + ' 已寫入的回次會保留，可重新執行。';
+  } finally {
+    button.disabled = false;
+  }
+});
+
 const assignment = $('assign').elements;
 assignment.kind.addEventListener('change', () => {
   const hearing = assignment.kind.value === 'listening';
@@ -166,20 +241,12 @@ $('assign').addEventListener('submit', async event => {
     const data = {kind, date, notes: notes.trim()};
     if (kind === 'listening') {
       const number = Number(assignment.volume.value);
-      const id = 'L' + String(number).padStart(3, '0');
-      data.title = '英聽第 ' + number + ' 回';
+      const id = listeningId(number);
       const ref = doc(db, 'students', uid, 'tasks', id);
       if ((await getDoc(ref)).exists()) {
         await updateDoc(ref, {date, notes: data.notes});
       } else {
-        const response = await fetch(new URL(id + '.html', listeningBase));
-        if (!response.ok) throw new Error('這一回尚未發布，請核對回次。');
-        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const source = page.querySelector('script#bank-data');
-        const bank = source && JSON.parse(source.textContent);
-        if (bank?.volume !== id || !/^[a-f0-9]{64}$/.test(bank.sourceSha256)
-            || bank.questions?.length !== 18) throw new Error('這一回的題庫格式需要核對。');
-        await setDoc(ref, {...data, version: bank.sourceSha256, keys: bank.questions.map(q => q.answer)});
+        await setDoc(ref, await listeningTask(number, date, data.notes));
       }
     } else {
       data.title = assignment.title.value.trim();
@@ -230,6 +297,7 @@ if (!auth) {
     $('gate').hidden = false;
     $('logout').hidden = !user;
     $('account-state').textContent = '';
+    $('series-status').textContent = '';
     $('login-message').textContent = '';
     setView('today');
     render();
@@ -246,22 +314,29 @@ if (!auth) {
       $('reward-details').hidden = false;
       $('reward-signed-out').hidden = true;
       $('room-notice').textContent = '從當日任務開啟英聽，作答會自動同步。';
-      $('account-state').textContent = role === 'parent' ? '家長帳號' : '學生帳號';
+      const familyStatus = (role === 'parent' ? '家長可安排任務' : '學生可練習') + '：' + (user.email || '已登入');
+      $('account-state').textContent = familyStatus + '｜正在同步共用資料';
       $('gate').hidden = true;
       $('room').hidden = false;
       render();
-      let loaded = 0;
+      const synced = new Set();
       message('正在載入任務和獎勵。');
       for (const field of Object.keys(records)) {
-        let first = true;
-        listens.push(onSnapshot(collection(db, 'students', uid, field), snapshot => {
+        listens.push(onSnapshot(collection(db, 'students', uid, field), {includeMetadataChanges: true}, snapshot => {
           if (revision !== authRevision) return;
           records[field] = Object.fromEntries(snapshot.docs.map(d => [d.id, d.data()]));
-          if (first && ++loaded === Object.keys(records).length) message('');
-          first = false;
+          if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) synced.delete(field);
+          else synced.add(field);
+          const allSynced = synced.size === Object.keys(records).length;
+          $('account-state').textContent = familyStatus + '｜' + (allSynced ? '共用資料已同步' : '共用資料同步中');
+          if (allSynced && $('room-message').textContent === '正在載入任務和獎勵。') message('');
           render();
         }, () => {
-          if (revision === authRevision) message('暫時無法載入完整資料，請確認連線及家庭帳號權限。');
+          if (revision === authRevision) {
+            synced.delete(field);
+            $('account-state').textContent = familyStatus + '｜暫時無法同步';
+            message('暫時無法載入完整資料，請確認連線及家庭帳號權限。');
+          }
         }));
       }
     } catch (error) {

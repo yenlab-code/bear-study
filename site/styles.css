@@ -78,7 +78,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   outline: 3px solid #626cca;
   outline-offset: 3px;
 }
-nav, .completion-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0; }
+nav, .toolbar, .completion-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0; }
+.toolbar input { min-height: 46px; }
 .notice { background: #fff2cc; border: 2px solid #efdca6; padding: 10px 16px; border-radius: 16px; font-size: .875rem; }
 .muted { color: #77635a; font-size: .9rem; }
 h2 { font-size: 1.25rem; margin: 0 0 12px; }
@@ -134,6 +135,7 @@ th { background: #fff0d4; }
 .account { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0; }
 .account input { width: 185px; }
 .account-status { font-weight: 700; }
+.account-status { min-width: 0; overflow-wrap: anywhere; }
 .account-status:empty { display: none; }
 input, select, textarea {
   border: 2px solid #d8c9bc;
