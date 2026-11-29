@@ -13,7 +13,7 @@ const shortDate = ms => new Date(ms).toISOString().slice(0, 10);
 const from = shortDate(weekStart);
 const until = shortDate(weekStart + 7 * 86400000);
 const listeningCount = 150;
-const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}};
+const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}, historicalCompletions: {}};
 let listens = [], role, uid, authRevision = 0;
 const viewButtons = Array.from(document.querySelectorAll('[data-view]'));
 const viewPanels = Array.from(document.querySelectorAll('[data-panel]'));
@@ -22,6 +22,8 @@ $('date').textContent = today.replaceAll('-', '/');
 $('week').textContent = from.slice(5).replace('-', '/') + '–' + shortDate(weekStart + 6 * 86400000).slice(5).replace('-', '/');
 $('assign').elements.date.value = today;
 $('series-date').value = today;
+$('historical-completion').elements.date.value = today;
+$('historical-completion').elements.date.max = today;
 
 function setView(view) {
   for (const button of viewButtons) {
@@ -54,11 +56,16 @@ function action(text, callback) {
 }
 
 function taskComplete(task) {
-  return task.kind === 'study' ? Boolean(records.studyProgress[task.id]) : records.progress[task.id]?.earned > 0;
+  return task.kind === 'study' ? Boolean(records.studyProgress[task.id]) : earnedFor(task.id) > 0;
+}
+
+function earnedFor(volume) {
+  return Math.max(records.progress[volume]?.earned || 0, records.historicalCompletions[volume]?.earned || 0);
 }
 
 function taskLine(task) {
   const state = records.progress[task.id];
+  const historical = records.historicalCompletions[task.id];
   const complete = taskComplete(task);
   const entry = el('li', '', complete ? 'card done' : 'card');
   const top = el('div', '', 'card-top');
@@ -72,11 +79,12 @@ function taskLine(task) {
     status = state.earned ? '已完成 · ' + state.earned + ' 元'
       : '已答 ' + state.answers.length + '／18 題';
   }
+  if (historical) status = '已完成 · ' + earnedFor(task.id) + ' 元 · ' + historical.completedOn + ' 家長確認';
   if (task.notes) entry.append(el('p', task.notes, 'task-section'));
   const completion = el('div', '', 'completion-row');
   completion.append(el('span', status, 'status'));
   if (role === 'student' && task.kind === 'listening') {
-    const you = el('a', state?.earned === 3 ? '繼續訂正' : state?.earned === 5 ? '看練習結果' : state ? '繼續練習' : '開始英聽', 'action primary');
+    const you = el('a', historical ? '再次練習' : state?.earned === 3 ? '繼續訂正' : state?.earned === 5 ? '看練習結果' : state ? '繼續練習' : '開始英聽', 'action primary');
     const url = new URL(task.id + '.html', listeningBase);
     url.searchParams.set('bearStudy', '1');
     you.href = url.href;
@@ -103,9 +111,10 @@ function ledgerLine([volume, progress]) {
     if (pending > 0) payout.append(action('標記 ' + pending + ' 元已發放', async () => {
       const payment = doc(db, 'students', uid, 'payments', volume);
       const state = doc(db, 'students', uid, 'progress', volume);
+      const historical = doc(db, 'students', uid, 'historicalCompletions', volume);
       await runTransaction(db, async tx => {
-        const [currentPayment, currentProgress] = await Promise.all([tx.get(payment), tx.get(state)]);
-        const latest = currentProgress.data()?.earned;
+        const [currentPayment, currentProgress, priorCompletion] = await Promise.all([tx.get(payment), tx.get(state), tx.get(historical)]);
+        const latest = Math.max(currentProgress.data()?.earned || 0, priorCompletion.data()?.earned || 0);
         if ((currentPayment.data()?.amount || 0) === progress.earned) return;
         if ((currentPayment.data()?.amount || 0) !== paid || latest !== progress.earned) {
           throw new Error('明細已更新，請確認金額後再操作。');
@@ -134,7 +143,8 @@ function render() {
   list('today', todayTasks, '今天沒有安排任務。');
   list('weekly', weekTasks.filter(t => t.date !== today), '本週其他日期尚無任務。');
   list('other', tasks.filter(t => !inWeek(t)), '其他日期尚無任務。');
-  const ledger = Object.entries(records.progress).filter(([, value]) => value.earned > 0);
+  const volumes = new Set([...Object.keys(records.progress), ...Object.keys(records.historicalCompletions)]);
+  const ledger = Array.from(volumes, volume => [volume, {earned: earnedFor(volume)}]).filter(([, value]) => value.earned > 0);
   const earned = ledger.reduce((sum, [, value]) => sum + value.earned, 0);
   const paid = Object.values(records.payments).reduce((sum, value) => sum + value.amount, 0);
   $('paid').textContent = paid;
@@ -154,6 +164,38 @@ function render() {
 function listeningId(number) {
   return 'L' + String(number).padStart(3, '0');
 }
+
+$('historical-completion').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (role !== 'parent') return;
+  const button = event.submitter;
+  const form = event.currentTarget;
+  const volume = listeningId(Number(form.elements.volume.value));
+  const completedOn = form.elements.date.value;
+  const earned = Number(form.elements.earned.value);
+  const reason = form.elements.reason.value.trim();
+  button.disabled = true;
+  try {
+    if (!completedOn || completedOn > today || !reason || ![3, 5].includes(earned)) throw new Error('請核對完成日期、獎勵與完成依據。');
+    const ref = doc(db, 'students', uid, 'historicalCompletions', volume);
+    await runTransaction(db, async tx => {
+      const existing = await tx.get(ref);
+      if (existing.exists()) {
+        const prior = existing.data();
+        if (prior.completedOn === completedOn && prior.earned === earned && prior.reason === reason) return;
+        throw new Error('此回已有補登紀錄，請先核對原始內容。');
+      }
+      tx.set(ref, {completedOn, earned, reason, confirmedBy: auth.currentUser.uid, recordedAt: serverTimestamp()});
+    });
+    const result = (await getDocFromServer(ref)).data();
+    if (result?.completedOn !== completedOn || result?.earned !== earned) throw new Error('尚未完成雲端核對。');
+    $('historical-status').textContent = volume + ' 已確認於 ' + completedOn + ' 完成，累計獎勵 ' + earned + ' 元。';
+  } catch (error) {
+    $('historical-status').textContent = '補登未完成。' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function listeningTask(number, date, notes = '') {
   const id = listeningId(number);
@@ -307,6 +349,7 @@ if (!auth) {
     $('logout').hidden = !user;
     $('account-state').textContent = '';
     $('series-status').textContent = '';
+    $('historical-status').textContent = '';
     $('login-message').textContent = '';
     setView('today');
     render();

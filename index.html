@@ -117,6 +117,19 @@
       </section>
       <section id="parent-tools" class="panel" data-panel="parent" hidden>
         <h2>家長安排任務</h2>
+        <details>
+          <summary>補登網站外已完成的英聽</summary>
+          <form id="historical-completion">
+            <div class="inputs">
+              <label>已完成回次<input name="volume" type="number" min="1" max="150" required></label>
+              <label>實際完成日期<input name="date" type="date" required></label>
+              <label>確認獎勵<select name="earned"><option value="3">首次作答完成，3 元</option><option value="5">首次全對或錯題重練完成，5 元</option></select></label>
+            </div>
+            <label class="note-label">完成依據<textarea name="reason" maxlength="400" required></textarea></label>
+            <div class="completion-row"><button type="submit">儲存已完成紀錄</button></div>
+          </form>
+          <p id="historical-status" class="status" role="status"></p>
+        </details>
         <form id="assign-series" class="toolbar">
           <label for="series-date">全套英聽起日</label>
           <input id="series-date" name="date" type="date" required>
@@ -136,6 +149,6 @@
       </section>
     </div>
   </main>
-  <script type="module" src="./room.js?v=20261129-plan-2"></script>
+  <script type="module" src="./room.js?v=20261129-history"></script>
 </body>
 </html>
