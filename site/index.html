@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>小熊讀書室</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="title"><span class="bear" aria-hidden="true">🐻</span><h1>小熊讀書室</h1></div>
+      <button id="logout" class="quiet" hidden>登出</button>
+    </header>
+    <section id="gate" class="panel gate" aria-labelledby="login-title">
+      <h2 id="login-title">登入讀書室</h2>
+      <form id="login">
+        <label>電子郵件<input name="email" type="email" autocomplete="username" required></label>
+        <label>密碼<input name="password" type="password" autocomplete="current-password" required></label>
+        <button id="sign-in" type="submit">登入</button>
+      </form>
+      <p id="login-message" class="message" role="status"></p>
+    </section>
+    <div id="room" hidden>
+      <div class="summary">
+        <section class="panel today">
+          <p id="date" class="meta"></p>
+          <h2>今日任務</h2>
+          <ul id="today"></ul>
+        </section>
+        <section class="panel reward">
+          <h2>小熊零用金</h2>
+          <div class="money"><strong id="unpaid">0</strong> 元待領</div>
+          <div class="paid">累計已領 <b id="paid">0</b> 元</div>
+        </section>
+      </div>
+      <p id="room-message" class="message" role="status"></p>
+      <section class="panel">
+        <div class="section-title"><h2>本週計畫</h2><span id="week" class="meta"></span></div>
+        <ul id="weekly"></ul>
+      </section>
+      <section id="parent-tools" class="panel" hidden>
+        <h2>家長安排任務</h2>
+        <form id="assign">
+          <div class="form-row">
+            <label>任務類型<select name="kind"><option value="listening">英聽練習</option><option value="study">讀書任務</option></select></label>
+            <label>安排日期<input name="date" type="date" required></label>
+            <label id="volume-field">英聽回次<input name="volume" type="number" min="1" max="99999" required></label>
+            <label id="title-field" hidden>任務名稱<input name="title" maxlength="100"></label>
+          </div>
+          <label>任務說明（選填）<textarea name="notes" rows="2" maxlength="800"></textarea></label>
+          <button type="submit">儲存任務</button>
+        </form>
+      </section>
+      <section class="panel">
+        <h2>獎勵明細</h2>
+        <ul id="ledger"></ul>
+      </section>
+      <section id="other-section" class="panel" hidden>
+        <h2>其他日期的任務</h2>
+        <ul id="other"></ul>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="./room.js"></script>
+</body>
+</html>

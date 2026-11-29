@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import {applyProgress} from '../site/progress.mjs';
+
+const project = 'demo-bear-study';
+const base = 'http://127.0.0.1:8187/v1/projects/' + project + '/databases/(default)';
+const prefix = 'projects/' + project + '/databases/(default)/documents/';
+const student = 'test-student', parent = 'test-parent', stranger = 'test-stranger';
+const fake = uid => {
+  const json = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  return json({alg: 'none', typ: 'JWT'}) + '.' + json({
+    iss: 'https://securetoken.google.com/' + project, aud: project,
+    iat: 0, exp: 4102444800, auth_time: 0, sub: uid, user_id: uid,
+    firebase: {sign_in_provider: 'custom', identities: {}}
+  }) + '.';
+};
+const headers = user => ({'Content-Type': 'application/json',
+  ...(user ? {Authorization: 'Bearer ' + (user === 'owner' ? user : fake(user))} : {})});
+function field(value) {
+  if (typeof value === 'string') return {stringValue: value};
+  if (Number.isInteger(value)) return {integerValue: String(value)};
+  if (Array.isArray(value)) return {arrayValue: {values: value.map(field)}};
+  throw new TypeError('Unexpected fixture field');
+}
+async function save(path, data, user, expected, stamp) {
+  const write = {update: {name: prefix + path,
+    fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, field(v)]))}};
+  if (stamp) write.updateTransforms = [{fieldPath: stamp, setToServerValue: 'REQUEST_TIME'}];
+  const response = await fetch(base + '/documents:commit', {
+    method: 'POST', headers: headers(user), body: JSON.stringify({writes: [write]})
+  });
+  const detail = await response.text();
+  assert.equal(response.status, expected, path + ' ' + detail);
+}
+async function read(path, user, expected) {
+  const response = await fetch(base + '/documents/' + path, {headers: headers(user)});
+  assert.equal(response.status, expected);
+}
+
+const task = {title: 'Test', date: '2026-11-29', notes: '', kind: 'listening',
+  version: '1'.repeat(64), keys: Array(18).fill('A')};
+const scope = 'students/' + student;
+const progress = scope + '/progress/L001';
+const payment = scope + '/payments/L001';
+await save('members/' + student, {role: 'student'}, 'owner', 200);
+await save('members/' + parent, {role: 'parent', studentUid: student}, 'owner', 200);
+await save(scope + '/tasks/L001', task, student, 403);
+await save(scope + '/tasks/L001', task, parent, 200);
+await read(scope + '/tasks/L001', null, 403);
+await read(scope + '/tasks/L001', stranger, 403);
+await read(scope + '/tasks/L001', student, 200);
+await read(scope + '/tasks/L001', parent, 200);
+const attempt = 'c18fae7a-eab5-40d8-ab36-ce020fbc8ebe';
+let state = applyProgress(null, {kind: 'start', attempt, mode: 'ear',
+  previous: null, position: 0, version: task.version}, task);
+await save(progress, {...state, earned: 5}, student, 403, 'updatedAt');
+await save(progress, state, parent, 403, 'updatedAt');
+await save(progress, state, student, 200, 'updatedAt');
+for (let i = 0; i < 18; i++) {
+  state = applyProgress(state, {kind: 'first', attempt, position: i, version: task.version,
+    letter: i === 11 ? 'C' : 'A'}, task);
+  await save(progress, state, student, 200, 'updatedAt');
+}
+assert.equal(state.earned, 3);
+await save(payment, {amount: 3}, student, 403, 'paidAt');
+await save(payment, {amount: 5}, parent, 403, 'paidAt');
+await save(payment, {amount: 3}, parent, 200, 'paidAt');
+await save(payment, {amount: 3}, parent, 403, 'paidAt');
+state = applyProgress(state, {kind: 'retry', attempt, position: 0, version: task.version,
+  letter: 'A'}, task);
+assert.equal(state.earned, 5);
+await save(progress, state, student, 200, 'updatedAt');
+await save(payment, {amount: 5}, parent, 200, 'paidAt');
+await save(progress, {...state, earned: 8}, student, 403, 'updatedAt');
+await read(progress, parent, 200);
+await read(payment, stranger, 403);
+console.log('Firestore rules verified: family isolation, verified progression, $5 cap and payout deduplication.');

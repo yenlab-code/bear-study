@@ -1,0 +1,26 @@
+# 小熊讀書室
+
+GitHub Pages 提供登入網頁和讀書室。Firebase 專案 `yenlab-bear-study` 使用 Spark 方案，Firestore 位於台灣。個人任務、作答、學習進度和獎勵明細保存在 Firestore。
+
+## 家庭帳號
+
+在 Firebase Authentication 建立學生與家長的電子郵件帳號。取得 UID 後，在 Firestore 建立學生的 `members/{學生UID}` 文件，欄位 `role` 填 `student`。建立家長的 `members/{家長UID}` 文件，欄位 `role` 填 `parent`，欄位 `studentUid` 填學生的 UID。這兩個文件由 Firebase 專案管理員設定。
+
+家長可安排英聽和一般讀書任務，並標記已發放的獎勵。學生從讀書室進入指定回次時，播放器以同一瀏覽器的 Firebase 登入狀態載入題目進度。公開英聽入口維持一般播放體驗。
+
+## 發布驗證
+
+- GitHub Pages 網站預定路徑是同一個 `yenlab-code.github.io` 底下的 `/bear-study/`。播放器以這個相對位置載入同步程式。
+- GitHub Pages 從 `gh-pages` 分支的根目錄提供檔案。儲存庫的 `main` 分支維護此專案。發布前執行 `git subtree split --prefix=site --branch=gh-pages`，再依一般 Git 流程推送分支。
+- Firestore 權限由此專案的 `firestore.rules` 維護。家長和學生都可以讀取分派給該學生的資料，只有學生可以增加作答，只有家長可以標記已發放。
+- 完成 18 題得 3 元，首次全對或錯題重練完成再加 2 元。交易重送依同一個作答 ID 和題號判斷，金額上限依學生和回次執行。
+- 用第 1 回試跑。登入後答幾題關頁，再開啟應出現下一題。換另一個已登入的裝置確認能接續。驗證斷線補送、作答全對或有錯題兩種獎勵、教師公開模式及家長發放。
+
+## 本機檢查
+
+```text
+node --test bear-study/tests/progress.test.mjs
+python -B bear-study/tests/check_player_build.py tmp/bear-study-qa/english-listening-practice
+```
+
+Firestore 模擬器以 `demo-bear-study` 和埠號 `8187` 載入本專案規則後，執行 `node bear-study/tests/firestore-emulator.mjs`。測試會以合成帳號驗證帳號隔離、逐題寫入、5 元上限與發放去重。每次用新的模擬器資料執行。

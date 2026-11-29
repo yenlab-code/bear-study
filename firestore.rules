@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
+    }
+    function student(uid) {
+      return request.auth != null && request.auth.uid == uid && member().role == 'student';
+    }
+    function parent(uid) {
+      return request.auth != null && member().role == 'parent' && member().studentUid == uid;
+    }
+    function family(uid) {
+      return student(uid) || parent(uid);
+    }
+    function taskData(uid, volume) {
+      return get(/databases/$(database)/documents/students/$(uid)/tasks/$(volume)).data;
+    }
+    function taskFields(t) {
+      return t.title is string && t.title.size() > 0 && t.title.size() <= 100
+        && t.date is string && t.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && t.notes is string && t.notes.size() <= 800;
+    }
+    function validTask(id, t) {
+      return taskFields(t) && (
+        (id.matches('L[0-9]{3,5}') && t.kind == 'listening'
+          && t.keys().hasOnly(['kind', 'title', 'date', 'notes', 'version', 'keys'])
+          && t.version is string && t.version.matches('[a-f0-9]{64}')
+          && t.keys is list && t.keys.size() == 18 && t.keys.hasOnly(['A', 'B', 'C']))
+        || (id.matches('plan-[a-z0-9-]{36}') && t.kind == 'study'
+          && t.keys().hasOnly(['kind', 'title', 'date', 'notes']))
+      );
+    }
+    function choice(letter) {
+      return letter in ['A', 'B', 'C'];
+    }
+    function shape(p, task) {
+      return p.keys().hasOnly(['attempt', 'version', 'mode', 'answers', 'wrong', 'retry', 'earned', 'updatedAt'])
+        && p.attempt is string && p.attempt.matches('[a-z0-9-]{36}')
+        && p.version == task.version && p.mode in ['exam', 'ear']
+        && p.answers is list && p.wrong is list && p.retry is list
+        && p.earned in [0, 3, 5] && p.updatedAt == request.time;
+    }
+    function blank(p) {
+      return p.answers == [] && p.wrong == [] && p.retry == [] && p.earned == 0;
+    }
+    function answerNext(old, p, task) {
+      let i = old.answers.size();
+      let selected = p.answers[i];
+      let wrong = selected == task.keys[i] ? old.wrong : old.wrong.concat([i]);
+      return choice(selected)
+        && p.answers == old.answers.concat([selected]) && p.wrong == wrong && p.retry == old.retry
+        && p.earned == (i < 17 ? 0 : (wrong.size() == 0 ? 5 : 3));
+    }
+    function retryNext(old, p) {
+      let i = old.retry.size();
+      let selected = p.retry[i];
+      return choice(selected) && p.answers == old.answers && p.wrong == old.wrong
+        && p.retry == old.retry.concat([selected])
+        && p.earned == (p.retry.size() == old.wrong.size() ? 5 : 3);
+    }
+    function advance(old, p, task) {
+      return p.version == old.version && p.mode == old.mode && p.attempt == old.attempt && (
+        (old.answers.size() < 18 && p.answers.size() == old.answers.size() + 1 && answerNext(old, p, task))
+        || (old.earned == 3 && old.retry.size() < old.wrong.size()
+          && p.retry.size() == old.retry.size() + 1 && retryNext(old, p))
+      );
+    }
+    function progressValid(uid, volume, p) {
+      let task = taskData(uid, volume);
+      return task.kind == 'listening' && shape(p, task);
+    }
+    function payment(uid, volume, data) {
+      let progress = get(/databases/$(database)/documents/students/$(uid)/progress/$(volume)).data;
+      return data.keys().hasOnly(['amount', 'paidAt']) && data.amount == progress.earned
+        && data.amount in [3, 5] && data.paidAt == request.time;
+    }
+
+    match /members/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /students/{uid}/tasks/{id} {
+      allow read: if family(uid);
+      allow create: if parent(uid) && validTask(id, request.resource.data);
+      allow update: if parent(uid) && validTask(id, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'date', 'notes']);
+    }
+    match /students/{uid}/progress/{volume} {
+      allow read: if family(uid);
+      allow create: if student(uid) && progressValid(uid, volume, request.resource.data)
+        && blank(request.resource.data);
+      allow update: if student(uid) && progressValid(uid, volume, request.resource.data)
+        && ((resource.data.earned == 0 && request.resource.data.attempt != resource.data.attempt
+          && blank(request.resource.data))
+          || advance(resource.data, request.resource.data, taskData(uid, volume)));
+    }
+    match /students/{uid}/payments/{volume} {
+      allow read: if family(uid);
+      allow create: if parent(uid) && payment(uid, volume, request.resource.data);
+      allow update: if parent(uid) && payment(uid, volume, request.resource.data)
+        && request.resource.data.amount > resource.data.amount;
+    }
+    match /students/{uid}/studyProgress/{id} {
+      allow read: if family(uid);
+      allow create: if student(uid) && taskData(uid, id).kind == 'study'
+        && request.resource.data.keys().hasOnly(['completedAt'])
+        && request.resource.data.completedAt == request.time;
+    }
+  }
+}
