@@ -15,10 +15,12 @@ const until = shortDate(weekStart + 7 * 86400000);
 const listeningCount = 150;
 const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}, historicalCompletions: {}};
 let listens = [], role, uid, authRevision = 0;
+let selectedDate = today;
 const viewButtons = Array.from(document.querySelectorAll('[data-view]'));
 const viewPanels = Array.from(document.querySelectorAll('[data-panel]'));
 const message = text => { $('room-message').textContent = text; };
 $('date').textContent = today.replaceAll('-', '/');
+$('day').value = selectedDate;
 $('week').textContent = from.slice(5).replace('-', '/') + '–' + shortDate(weekStart + 6 * 86400000).slice(5).replace('-', '/');
 $('assign').elements.date.value = today;
 $('series-date').value = today;
@@ -35,6 +37,24 @@ function setView(view) {
 }
 
 for (const button of viewButtons) button.addEventListener('click', () => setView(button.dataset.view));
+
+$('day').addEventListener('change', () => {
+  const date = $('day').value;
+  const parsed = Date.parse(date + 'T00:00:00Z');
+  if (!Number.isFinite(parsed) || shortDate(parsed) !== date) {
+    $('day').value = selectedDate;
+    return;
+  }
+  selectedDate = date;
+  setView('today');
+  render();
+});
+$('todayBtn').addEventListener('click', () => {
+  selectedDate = today;
+  $('day').value = today;
+  setView('today');
+  render();
+});
 
 function el(tag, text, className) {
   const item = document.createElement(tag);
@@ -177,17 +197,18 @@ function render() {
   const tasks = Object.entries(records.tasks).map(([id, value]) => ({id, ...value}))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const inWeek = t => t.date >= from && t.date < until;
-  const todayTasks = tasks.filter(t => t.date === today);
+  const todayTasks = tasks.filter(t => t.date === selectedDate);
   const weekTasks = tasks.filter(inWeek);
   const completed = weekTasks.filter(taskComplete).length;
+  $('today-title').textContent = selectedDate === today ? '今天的練習' : '選定日的練習';
+  $('date').textContent = selectedDate.replaceAll('-', '/');
   $('today-summary').textContent = role ? '已完成 ' + todayTasks.filter(taskComplete).length + '／' + todayTasks.length + ' 項' : '';
   $('week-completed').textContent = completed;
   $('week-pending').textContent = weekTasks.length - completed;
   $('week-progress').max = Math.max(1, weekTasks.length);
   $('week-progress').value = completed;
-  list('today', todayTasks, '今天沒有安排任務。');
+  list('today', todayTasks, selectedDate === today ? '今天沒有安排任務。' : '這一天沒有安排任務。');
   list('weekly', weekTasks.filter(t => t.date !== today), '本週其他日期尚無任務。');
-  list('other', tasks.filter(t => !inWeek(t)), '其他日期尚無任務。');
   const volumes = new Set([...Object.keys(records.progress), ...Object.keys(records.historicalCompletions)]);
   const scores = Array.from(volumes).filter(volume => records.historicalCompletions[volume] || records.progress[volume]?.answers?.length)
     .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
@@ -387,6 +408,8 @@ if (!auth) {
     listens = [];
     for (const field of Object.keys(records)) records[field] = {};
     role = uid = null;
+    selectedDate = today;
+    $('day').value = today;
     $('room').hidden = true;
     $('parent-tab').hidden = true;
     $('reward-summary').hidden = true;
