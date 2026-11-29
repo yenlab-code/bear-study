@@ -128,6 +128,51 @@ function ledgerLine([volume, progress]) {
   return row;
 }
 
+function scoreLine(volume) {
+  const task = records.tasks[volume];
+  const state = records.progress[volume];
+  const historical = records.historicalCompletions[volume];
+  const answers = state?.answers || [];
+  const wrong = state?.wrong || [];
+  const retry = state?.retry || [];
+  const total = task?.keys?.length || 18;
+  const finished = answers.length === total;
+  const row = el('li', '', finished || historical ? 'card done' : 'card');
+  const header = el('div', '', 'card-top');
+  const title = el('div');
+  title.append(el('span', state?.mode === 'exam' ? '會考模式' : state?.mode === 'ear' ? '磨耳朵模式' : '英聽練習', 'tag'));
+  title.append(el('h3', task?.title || volume));
+  header.append(title, el('span', finished || historical ? '已完成' : '練習中', 'duration'));
+  row.append(header);
+  const stats = el('div', '', 'score-grid');
+  const first = el('div');
+  first.append(el('span', '首次答對'), el('strong', finished ? (total - wrong.length) + '／' + total + ' 題' : '—'));
+  const accuracy = el('div');
+  accuracy.append(el('span', '首次正確率'), el('strong', finished ? Math.round((total - wrong.length) / total * 100) + '%' : '—'));
+  const correction = el('div');
+  correction.append(el('span', '錯題重練'));
+  if (finished && wrong.length === 0) correction.append(el('strong', '首次全對'));
+  else if (finished) {
+    correction.append(el('strong', '已練 ' + retry.length + '／' + wrong.length + ' 題'));
+    if (retry.length && state.version === task?.version) {
+      const corrected = retry.filter((letter, i) => letter === task.keys[wrong[i]]).length;
+      correction.append(el('p', '重練答對 ' + corrected + '／' + retry.length + ' 題', 'muted'));
+    }
+  } else correction.append(el('strong', historical?.earned === 5 ? '已完成' : historical ? '尚無重練結果' : '首次作答中'));
+  stats.append(first, accuracy, correction);
+  row.append(stats);
+  if (!finished) row.append(el('p', historical
+    ? '網站外已完成，首次答對題數未提供。' + (answers.length ? ' 網站作答已答 ' + answers.length + '／' + total + ' 題。' : '')
+    : '已答 ' + answers.length + '／' + total + ' 題，完成後顯示首次成績。', 'muted'));
+  if (wrong.length) row.append(el('p', '首次錯題：' + wrong.map(index => 'Q' + (index + 1)).join('、'), 'task-section'));
+  if (historical) row.append(el('p', '網站外完成日期 ' + historical.completedOn, 'muted'));
+  if (state?.updatedAt?.toDate) {
+    const synced = new Intl.DateTimeFormat('zh-TW', {timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short'}).format(state.updatedAt.toDate());
+    row.append(el('p', '最近同步 ' + synced, 'muted'));
+  }
+  return row;
+}
+
 function render() {
   const tasks = Object.entries(records.tasks).map(([id, value]) => ({id, ...value}))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -144,6 +189,10 @@ function render() {
   list('weekly', weekTasks.filter(t => t.date !== today), '本週其他日期尚無任務。');
   list('other', tasks.filter(t => !inWeek(t)), '其他日期尚無任務。');
   const volumes = new Set([...Object.keys(records.progress), ...Object.keys(records.historicalCompletions)]);
+  const scores = Array.from(volumes).filter(volume => records.historicalCompletions[volume] || records.progress[volume]?.answers?.length)
+    .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
+  $('scores').replaceChildren(...(scores.length ? scores.map(scoreLine)
+    : [el('li', '開始第一回練習後，這裡會自動顯示作答紀錄。', 'empty')]));
   const ledger = Array.from(volumes, volume => [volume, {earned: earnedFor(volume)}]).filter(([, value]) => value.earned > 0);
   const earned = ledger.reduce((sum, [, value]) => sum + value.earned, 0);
   const paid = Object.values(records.payments).reduce((sum, value) => sum + value.amount, 0);

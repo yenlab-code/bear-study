@@ -112,6 +112,16 @@ aside .panel:first-child { background: #fffdf8; }
 .stats progress { flex-basis: 100%; }
 progress { width: 100%; height: 10px; accent-color: #70aa91; }
 .section-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+.score-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.score-grid > div { padding: 10px 14px; border-radius: 16px; background: #e8f2fb; overflow-wrap: anywhere; }
+.score-grid > div:nth-child(2) { background: #e0f1e8; }
+.score-grid > div:nth-child(3) { background: #fff2cc; }
+.score-grid strong { display: block; font-size: 1.3rem; line-height: 1.5; }
+.score-grid span { font-size: .9rem; }
+.score-grid p { margin: 0; }
+@media (max-width: 500px) {
+  .score-grid { grid-template-columns: 1fr; gap: 8px; }
+}
 
 .countdown-panel { background: #fff2cf; }
 .countdown-panel p { margin: 0; }

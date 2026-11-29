@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261129-plan">
+  <link rel="stylesheet" href="./styles.css?v=20261129-scores">
 </head>
 <body>
   <header>
@@ -87,6 +87,7 @@
       <nav aria-label="主選單">
         <button class="active" type="button" data-view="today" aria-controls="today-view" aria-pressed="true">當日任務</button>
         <button type="button" data-view="week" aria-controls="week-view" aria-pressed="false">本週計畫</button>
+        <button type="button" data-view="scores" aria-controls="scores-view" aria-pressed="false">英聽成績</button>
         <button type="button" data-view="other" aria-controls="other-section" aria-pressed="false">其他日期</button>
         <button id="parent-tab" type="button" data-view="parent" aria-controls="parent-tools" aria-pressed="false" hidden>家長安排</button>
       </nav>
@@ -114,6 +115,11 @@
       <section id="other-section" data-panel="other" aria-labelledby="other-title" hidden>
         <h2 id="other-title">其他日期的任務</h2>
         <ul id="other" class="task-list"></ul>
+      </section>
+      <section id="scores-view" data-panel="scores" aria-labelledby="scores-title" hidden>
+        <h2 id="scores-title">英聽成績</h2>
+        <p class="muted">從讀書室開啟英聽後，作答與錯題重練結果會自動同步。首次成績保留原始作答結果。</p>
+        <ul id="scores" class="task-list"></ul>
       </section>
       <section id="parent-tools" class="panel" data-panel="parent" hidden>
         <h2>家長安排任務</h2>
@@ -149,6 +155,6 @@
       </section>
     </div>
   </main>
-  <script type="module" src="./room.js?v=20261129-history"></script>
+  <script type="module" src="./room.js?v=20261129-scores"></script>
 </body>
 </html>
