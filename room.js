@@ -1,5 +1,9 @@
 import {auth, db, getMembership} from './firebase.js';
 import {rewardFor, taipeiDay} from './rewards.mjs?v=20261129-rewards';
+import {dayMinutes, dayOfWeek, examDate, fixedClasses, mondayOf, phaseFor, planEnd, planStart,
+  resolvePlan, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-v1';
+import {renderGezhi, retestsOn, taskRecordText} from './gezhi-view.js?v=20261203-v1';
+import {clearGezhiEditor, openBookEditor, openTaskEditor} from './gezhi-editor.js?v=20261203-v1';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -9,9 +13,10 @@ const listeningBase = new URL('../english-listening-practice/', location.href);
 let today = taipeiDay(new Date());
 const shortDate = ms => new Date(ms).toISOString().slice(0, 10);
 const listeningCount = 150;
-const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}, historicalCompletions: {}};
+const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}, historicalCompletions: {}, gezhiPlan: {}};
 let listens = [], role, uid, authRevision = 0;
 let selectedDate = today;
+let gezhiSynced = false;
 const viewButtons = Array.from(document.querySelectorAll('[data-view]'));
 const viewPanels = Array.from(document.querySelectorAll('[data-panel]'));
 const message = text => { $('room-message').textContent = text; };
@@ -71,6 +76,7 @@ function action(text, callback) {
 }
 
 function taskComplete(task) {
+  if (task.kind === 'gezhi') return Boolean(task.log?.completedAt);
   return task.kind === 'study' ? Boolean(records.studyProgress[task.id]) : earnedFor(task.id) === 5;
 }
 
@@ -83,6 +89,7 @@ function rewardStatus(volume) {
 }
 
 function taskLine(task) {
+  if (task.kind === 'gezhi') return gezhiLine(task);
   const state = records.progress[task.id];
   const historical = records.historicalCompletions[task.id];
   const complete = taskComplete(task);
@@ -124,8 +131,66 @@ function taskLine(task) {
   return entry;
 }
 
-function list(id, items, placeholder) {
-  $(id).replaceChildren(...(items.length ? items.map(taskLine) : [el('li', placeholder, 'empty')]));
+function fillList(container, items, placeholder) {
+  container.replaceChildren(...(items.length ? items.map(taskLine) : [el('li', placeholder, 'empty')]));
+}
+
+function gezhiLine(task) {
+  const entry = el('li', '', 'card' + (taskComplete(task) ? ' done' : ''));
+  const header = el('div', '', 'card-top');
+  const title = el('div');
+  title.append(el('span', task.subject, 'tag'), el('h3', task.title));
+  header.append(title, el('span', task.minutes + ' 分鐘', 'duration'));
+  const completion = el('div', '', 'completion-row');
+  const label = task.status || (task.log?.inClass ? '原英文課已完成' : taskComplete(task) ? '已完成' : '待完成');
+  completion.append(el('span', label, 'status'));
+  if (task.canEdit !== false && (role === 'parent' && (!task.excluded || task.log?.cancelled)
+      || role === 'student' && !task.excluded && task.date <= today)) {
+    completion.append(action(task.date <= today ? '學習紀錄' : '調整任務', () => editGezhiTask(task)));
+  }
+  entry.append(header, el('p', task.description, 'task-section'));
+  if (task.date !== task.originalDate) entry.append(el('p', '原訂 ' + task.originalDate, 'muted'));
+  if (task.log?.adjustReason) entry.append(el('p', task.log.adjustReason, 'muted'));
+  entry.append(el('p', taskRecordText(task.log), 'muted'), completion);
+  return entry;
+}
+
+function editGezhiTask(task) {
+  openTaskEditor(task, saveGezhiTask, {parent: role === 'parent', exam: configuredExam(), today});
+}
+
+function configuredExam() {
+  return records.gezhiPlan.config?.exam || examDate;
+}
+
+function gezhiRef(id) {
+  if (!role || !uid || !gezhiSynced) throw new Error('請等家庭資料同步後再儲存。');
+  return doc(db, 'students', uid, 'gezhiPlan', id);
+}
+
+async function saveGezhi(id, data) {
+  await setDoc(gezhiRef(id), {...data, updatedAt: serverTimestamp()}, {merge: true});
+}
+
+async function saveGezhiTask(task, patch, complete) {
+  const ref = gezhiRef(task.id);
+  await runTransaction(db, async tx => {
+    const old = (await tx.get(ref)).data();
+    if (old?.firstTotal != null && ('firstTotal' in patch)
+        && (old.firstTotal !== patch.firstTotal || old.firstCorrect !== patch.firstCorrect)) {
+      throw new Error('另一台裝置已留下首次成績，請關閉後重新開啟紀錄。');
+    }
+    if (old?.cancelled && role !== 'parent') throw new Error('家長已取消這項任務。');
+    const data = {...patch, originalDate: task.originalDate, plannedMinutes: old?.plannedMinutes ?? task.minutes,
+      taskTitle: old?.taskTitle ?? task.title, taskSubject: old?.taskSubject ?? task.subject,
+      taskDescription: old?.taskDescription ?? task.description,
+      updatedAt: serverTimestamp()};
+    if (complete && !old?.completedAt && !patch.cancelled) data.completedAt = serverTimestamp();
+    if (data.completedAt && 'scheduledDate' in data && data.scheduledDate !== (old?.scheduledDate ?? null)) {
+      throw new Error('請分開儲存改期與完成紀錄。');
+    }
+    tx.set(ref, data, {merge: true});
+  });
 }
 
 function ledgerLine([volume, reward]) {
@@ -183,6 +248,85 @@ function scoreLine(volume) {
   return row;
 }
 
+function dayOverview(date, datedTasks, exam) {
+  const eligible = datedTasks.filter(task => !task.excluded);
+  const listening = eligible.filter(task => task.kind === 'listening').length;
+  const revised = eligible.filter(task => task.kind === 'gezhi');
+  return phaseFor(date, exam) + '｜' + fixedClasses[dayOfWeek(date)] + '｜課外約 '
+    + dayMinutes(revised, listening) + ' 分鐘｜完成 ' + eligible.filter(taskComplete).length + '／' + eligible.length + ' 項';
+}
+
+function renderDaySettings(gezhi, dayTasks, exam) {
+  const controls = $('gezhi-day');
+  const date = selectedDate;
+  const phase = phaseFor(date, exam);
+  controls.hidden = !role || !phase || !gezhiSynced;
+  controls.replaceChildren();
+  const retests = retestsOn(records.gezhiPlan, gezhi, date);
+  $('gezhi-retests').hidden = !retests.length;
+  if (retests.length) $('gezhi-retests').replaceChildren(el('h3', '當日重測'), ...retests.map(({task, index}) => {
+    const result = index === null ? [task.log.goal1, task.log.goal2].filter(Boolean).join('、') : task.log['retry' + index];
+    const row = el('p', task.title + '（原訂 ' + task.originalDate + '） · ' + (result || '未紀錄') + ' ');
+    if (date <= today) row.append(action('開啟紀錄', () => editGezhiTask({...task, canEdit: true, excluded: false})));
+    return row;
+  }));
+  if (controls.hidden) return;
+  const prefs = records.gezhiPlan['day-' + date] || {};
+  const short = prefs.mode === 'short';
+  controls.append(el('p', dayOverview(date, dayTasks, exam)),
+    el('p', '下課後先留 20～30 分鐘休息；22:00 停止讀書。原排整回英聽按原訂日期繼續。', 'muted'));
+  const buttons = el('div', '', 'completion-row');
+  if (date >= '2026-12-07' && date < shiftDay(exam, -5) && !dayTasks.some(task => task.key === 'mock')) {
+    buttons.append(action(short ? '切回標準版' : '改用晚到家短版（20 分）', () =>
+      saveGezhi('day-' + date, {mode: short ? 'standard' : 'short'})));
+    if (short) controls.append(el('p', '短版：口說 8、到期錯題 10、紀錄 2 分鐘。原排英聽可分段接續。', 'muted'));
+  }
+  if (date <= today) buttons.append(action(prefs.late ? '清除超時記錄' : '記錄讀超過 22:00', () =>
+    saveGezhi('day-' + date, {late: !prefs.late})));
+  controls.append(buttons);
+}
+
+function renderWeek(from, grouped, exam, hasPlan) {
+  const rows = [];
+  const all = [];
+  for (let i = 0; i < 7; i++) {
+    const date = shiftDay(from, i);
+    const tasks = grouped.get(date) || [];
+    all.push(...tasks);
+    const section = el('section', '', 'week-day');
+    const header = el('div', '', 'section-title');
+    header.append(el('h3', date.slice(5).replace('-', '/') + '（' + '一二三四五六日'[i] + '）'),
+      action('查看當日', () => {
+        selectedDate = date;
+        $('day').value = date;
+        setView('today');
+        render();
+      }));
+    section.append(header);
+    if (hasPlan) section.append(el('p', phaseFor(date, exam) ? dayOverview(date, tasks, exam) : fixedClasses[i], 'muted'));
+    const list = el('ul', '', 'task-list');
+    fillList(list, tasks, '當天沒有安排任務。');
+    section.append(list);
+    rows.push(section);
+  }
+  $('weekly').replaceChildren(...rows);
+  const review = $('gezhi-review');
+  const assigned = all.filter(task => task.kind === 'gezhi' && !task.excluded && task.date <= today);
+  review.hidden = !hasPlan || !assigned.length;
+  review.replaceChildren();
+  if (review.hidden) return;
+  const rate = Math.round(assigned.filter(taskComplete).length * 100 / assigned.length);
+  const snapshots = assigned.filter(task => task.log?.firstTotal != null || task.log?.actualMinutes != null || task.log?.goal1 || task.log?.goal2);
+  const late = rows.filter((_, i) => records.gezhiPlan['day-' + shiftDay(from, i)]?.late).length;
+  review.append(el('h3', '本週檢討'), el('p', '截至今天備考任務完成率 ' + rate + '% · 超過 22:00 的晚間 ' + late + ' 次。'));
+  if (rate < 80 || late >= 2) review.append(el('p', '下週可減量 20%，先減新題，保留到期重測與短口說。'));
+  for (const task of snapshots) {
+    const goals = [task.log.goal1, task.log.goal2].filter(Boolean).join('、');
+    review.append(el('p', task.date + ' ' + task.title + '｜' + taskRecordText(task.log) + (goals ? '｜重測目標 ' + goals : '')));
+  }
+  review.append(el('p', '整回英聽的首次答對題數與錯題重練，見「英聽成績」。同類、難度相近的題目再比較。', 'muted'));
+}
+
 function render() {
   const currentDay = taipeiDay(new Date());
   if (currentDay !== today) {
@@ -192,19 +336,23 @@ function render() {
   }
   const tasks = Object.entries(records.tasks).map(([id, value]) => ({id, ...value}))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  const currentDate = new Date(today + 'T00:00:00Z');
-  const weekStart = currentDate.getTime() - (currentDate.getUTCDay() + 6) % 7 * 86400000;
-  const from = shortDate(weekStart);
-  const until = shortDate(weekStart + 7 * 86400000);
-  $('week').textContent = from.slice(5).replace('-', '/') + '–' + shortDate(weekStart + 6 * 86400000).slice(5).replace('-', '/');
+  const from = mondayOf(selectedDate);
+  const until = shiftDay(from, 7);
+  $('week').textContent = from.slice(5).replace('-', '/') + '–' + shiftDay(from, 6).slice(5).replace('-', '/');
   const inWeek = t => t.date >= from && t.date < until;
-  const todayTasks = tasks.filter(t => t.date === selectedDate);
+  const exam = configuredExam();
+  const listeningDates = new Set(tasks.filter(task => task.kind === 'listening').map(task => task.date));
+  const gezhi = role && gezhiSynced ? resolvePlan(records.gezhiPlan, listeningDates, exam) : new Map();
+  const grouped = new Map(gezhi);
+  for (const task of tasks) grouped.set(task.date, [...(grouped.get(task.date) || []), task]);
+  const todayTasks = grouped.get(selectedDate) || [];
+  const activeToday = todayTasks.filter(task => !task.excluded);
   const overdueTasks = tasks.filter(t => t.kind === 'listening' && t.date < today && !taskComplete(t));
-  const weekTasks = tasks.filter(inWeek);
+  const weekTasks = [...grouped.values()].flat().filter(t => inWeek(t) && !t.excluded);
   const completed = weekTasks.filter(taskComplete).length;
   $('today-title').textContent = selectedDate === today ? '今天的練習' : '選定日的練習';
   $('date').textContent = selectedDate.replaceAll('-', '/');
-  $('today-summary').textContent = role ? '已完成 ' + todayTasks.filter(taskComplete).length + '／' + todayTasks.length + ' 項' : '';
+  $('today-summary').textContent = role ? '已完成 ' + activeToday.filter(taskComplete).length + '／' + activeToday.length + ' 項' : '';
   $('week-completed').textContent = completed;
   $('week-pending').textContent = weekTasks.length - completed;
   $('week-progress').max = Math.max(1, weekTasks.length);
@@ -212,8 +360,11 @@ function render() {
   $('overdue-section').hidden = overdueTasks.length === 0;
   $('overdue-title').textContent = '待補練習（' + overdueTasks.length + ' 回）';
   $('overdue').replaceChildren(...overdueTasks.map(taskLine));
-  list('today', todayTasks, selectedDate === today ? '今天沒有安排任務。' : '這一天沒有安排任務。');
-  list('weekly', weekTasks.filter(t => t.date !== today), '本週其他日期尚無任務。');
+  fillList($('today'), todayTasks, selectedDate === today ? '今天沒有安排任務。' : '這一天沒有安排任務。');
+  $('gezhi-retests').hidden = true;
+  $('gezhi-retests').replaceChildren();
+  renderDaySettings(gezhi, todayTasks, exam);
+  renderWeek(from, grouped, exam, Boolean(role && gezhiSynced));
   const volumes = new Set([...Object.keys(records.progress), ...Object.keys(records.historicalCompletions)]);
   const scores = Array.from(volumes).filter(volume => records.historicalCompletions[volume] || records.progress[volume]?.answers?.length)
     .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
@@ -229,6 +380,14 @@ function render() {
   $('earned').textContent = earned;
   $('deducted').textContent = deducted ? '−' + deducted : '0';
   $('unpaid').textContent = Math.max(0, earned - deducted - paid);
+  if (role && gezhiSynced) {
+    renderGezhi($('gezhi-view'), {date: selectedDate, today, exam, records: records.gezhiPlan,
+      editBook: role === 'parent' ? key => openBookEditor(key, records.gezhiPlan, saveGezhi) : null});
+    const date = $('assign-gezhi').elements.examDate;
+    if (document.activeElement !== date) date.value = exam;
+  } else {
+    $('gezhi-view').replaceChildren();
+  }
   if (ledger.length) $('ledger').replaceChildren(...ledger.map(ledgerLine));
   else {
     const row = el('tr');
@@ -357,6 +516,34 @@ $('assign-series').addEventListener('submit', async event => {
   }
 });
 
+$('assign-gezhi').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (role !== 'parent') return;
+  const revised = event.currentTarget.elements.examDate.value;
+  const status = $('gezhi-status');
+  const button = event.submitter;
+  const revision = authRevision;
+  button.disabled = true;
+  try {
+    if (!validDay(revised) || revised < today || revised <= planStart || revised > '2027-06-30') {
+      throw new Error('請輸入有效的未來場次日期，最晚為 2027/06/30。');
+    }
+    const ref = gezhiRef('config');
+    await runTransaction(db, async tx => {
+      const current = (await tx.get(ref)).data();
+      const former = current?.exam || examDate;
+      if (former === revised) return;
+      const priorExam = current?.changedOn === today ? current.priorExam : former;
+      tx.set(ref, {exam: revised, priorExam, changedOn: today, updatedAt: serverTimestamp()});
+    });
+    if (revision === authRevision) status.textContent = '目標場次已儲存。';
+  } catch (error) {
+    if (revision === authRevision) status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 const assignment = $('assign').elements;
 assignment.kind.addEventListener('change', () => {
   const hearing = assignment.kind.value === 'listening';
@@ -419,6 +606,8 @@ if (!auth) {
     for (const unsubscribe of listens) unsubscribe();
     listens = [];
     for (const field of Object.keys(records)) records[field] = {};
+    gezhiSynced = false;
+    clearGezhiEditor();
     role = uid = null;
     selectedDate = today;
     $('day').value = today;
@@ -433,6 +622,7 @@ if (!auth) {
     $('logout').hidden = !user;
     $('account-state').textContent = '';
     $('series-status').textContent = '';
+    $('gezhi-status').textContent = '';
     $('historical-status').textContent = '';
     $('login-message').textContent = '';
     setView('today');
@@ -463,6 +653,7 @@ if (!auth) {
           records[field] = Object.fromEntries(snapshot.docs.map(d => [d.id, d.data()]));
           if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) synced.delete(field);
           else synced.add(field);
+          if (field === 'gezhiPlan' && !snapshot.metadata.fromCache) gezhiSynced = true;
           const allSynced = synced.size === Object.keys(records).length;
           $('account-state').textContent = familyStatus + '｜' + (allSynced ? '共用資料已同步' : '共用資料同步中');
           if (allSynced && $('room-message').textContent === '正在載入任務和獎勵。') message('');
@@ -470,6 +661,11 @@ if (!auth) {
         }, () => {
           if (revision === authRevision) {
             synced.delete(field);
+            if (field === 'gezhiPlan') {
+              gezhiSynced = false;
+              clearGezhiEditor();
+              render();
+            }
             $('account-state').textContent = familyStatus + '｜暫時無法同步';
             message('暫時無法載入完整資料，請確認連線及家庭帳號權限。');
           }
