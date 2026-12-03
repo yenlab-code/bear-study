@@ -1,9 +1,9 @@
 import {auth, db, getMembership} from './firebase.js';
 import {rewardFor, taipeiDay} from './rewards.mjs?v=20261129-rewards';
 import {dayMinutes, dayOfWeek, examDate, fixedClasses, mondayOf, phaseFor, planEnd, planStart,
-  resolvePlan, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-v1';
-import {renderGezhi, retestsOn, taskRecordText} from './gezhi-view.js?v=20261203-v1';
-import {clearGezhiEditor, openBookEditor, openTaskEditor} from './gezhi-editor.js?v=20261203-v1';
+  resolvePlan, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
+import {renderGezhi, retestsOn, taskRecordText} from './gezhi-view.js?v=20261203-ticket';
+import {clearGezhiEditor, openBookEditor, openTaskEditor} from './gezhi-editor.js?v=20261203-ticket';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';

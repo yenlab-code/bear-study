@@ -8,10 +8,10 @@ export const mockDates = ['2027-01-30', '2027-02-13', '2027-02-27'];
 export const source = 'https://www.gjsh.ntpc.edu.tw/ischool/publish_page/114/?cid=3327';
 export const poster = 'https://www.gjsh.ntpc.edu.tw/ischool/wr/file/1/3327/6b861c52ff3f10ae00d8a92e6f57fb3b.jpg';
 export const examSchedule = [
-  ['08:00–08:50', '基礎數學'],
-  ['09:00–09:50', '數學邏輯'],
-  ['10:00–10:50', '英語紙筆、英語聽力、國語閱讀（合計 50 分鐘）'],
-  ['11:00–12:00', '雙語實驗班加考英語口說（全體作業時段）']
+  ['08:00–08:50', '數學'],
+  ['09:00–09:50', '數學邏輯性向測驗'],
+  ['10:00–10:50', '英語筆試、英語聽力測驗、國語性向競賽（合計 50 分鐘）'],
+  ['11:00–12:30', '英語口說（有填雙語實驗班志願者加考，地點為圖書館）']
 ];
 
 const dayMs = 86400000;
@@ -105,7 +105,7 @@ const final = [
   ['reviewMath', 20, '考前數學複習', '挑到期錯題及基本題，做完用估算或代回檢查。'],
   ['talk', 10, '考前短口說', '舊句換情境，回答一題。']
 ];
-const eve = [['review', 0, '考前整理', '整理准考證、文具和交通資訊；早睡。整回英聽若仍排在今天，使用原有回次及進度。']];
+const eve = [['review', 0, '考前整理', '備妥准考證、2B 鉛筆、橡皮擦、原子筆及修正帶，依准考證安排交通，提前 10 分鐘到指定教室就位。整回英聽使用原有回次及進度。']];
 const labels = {logic: ['數學', '數學邏輯', ''], ...descriptions};
 
 export const taskId = (date, key) => 'task-' + version + '-' + date + '-' + key;
