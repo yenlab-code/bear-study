@@ -1,4 +1,4 @@
-import {materials, reviewDates, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-v1';
+import {materials, reviewDates, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
 
 const dialog = document.getElementById('gezhi-dialog');
 const form = dialog.querySelector('form');

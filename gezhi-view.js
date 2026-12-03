@@ -1,5 +1,5 @@
 import {baseMinutes, daysUntil, examDate, examSchedule, materials, phaseFor, planEnd, planStart, poster,
-  reviewDates, shiftDay, source, speakingPrompt, weekNumber, weeks, weekStart} from './gezhi-plan.mjs?v=20261203-v1';
+  reviewDates, shiftDay, source, speakingPrompt, weekNumber, weeks, weekStart} from './gezhi-plan.mjs?v=20261203-ticket';
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -75,10 +75,12 @@ export function renderGezhi(container, {date, today, exam, records, editBook}) {
   hero.append(countdown, intro);
 
   const examInfo = details('考試時間與校方資訊',
-    el('p', '招生海報列 2027/03/06 上午 08:00 起。實際場次依報名回覆；家長可到「家長安排」更新目標日期。'),
+    el('p', '以下為准考證確認的 2027/03/06（六）場次。首節 08:00 開始，請於 07:50 前到指定教室就位。'),
     table(['時間', '試程'], examSchedule),
-    el('p', '2026/12/28 晚間 7 點家長說明會。尚待確認口說題型、個人時長、個別或團體形式、配分與錄取門檻。洽詢 02-2985-5892～4。'),
-    link('校方招生頁', source), document.createTextNode(' · '), link('招生海報', poster));
+    el('p', '攜帶准考證、2B 鉛筆、橡皮擦、原子筆和修正帶。教室與座號請看准考證。'),
+    el('p', '11:00～12:30 為口說整體時段。個人口試時間、題型、形式、配分及錄取門檻仍待校方確認。'),
+    el('p', '2026/12/28 晚間 7 點家長說明會。洽詢 02-2985-5892～4。'),
+    link('校方招生頁', source), document.createTextNode(' · '), link('招生海報（試程以准考證為準）', poster));
 
   const roadmap = details('起點檢測與 13 週主題',
     el('p', '12/04～12/06 起點檢測。用五年級至六上資料記首次成績與時間。12/05 檢測 100 分鐘，另留休息 20 分鐘。未備齊教材可先用學校或補習班資料。'),
