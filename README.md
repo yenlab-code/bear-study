@@ -10,6 +10,16 @@ GitHub Pages 提供登入網頁和讀書室。Firebase 專案 `yenlab-bear-study
 
 網站外已完成的練習，可在家長安排頁補登回次、完成日期、3 元或 5 元獎勵與依據，存在家庭權限控管的 `historicalCompletions`。網站作答與補登獎勵逐回取較高值，合計上限 5 元。相同內容再次儲存會沿用既有紀錄。
 
+## 格致備考計畫
+
+「格致備考」分頁包含考試時間、13 週階段、教材、週日英文課與口說陪練指令。2026/12/04～12/06 是起點檢測，正式週表為 2026/12/07～2027/03/05。海報場次為 2027/03/06，家長可依報名回覆調整考試日期。
+
+當日與本週共用 `site/gezhi-plan.mjs` 的版本化模板。既有英聽直接出現在同一天；短版、延期、取消及新備考紀錄同步至 `students/{studentUid}/gezhiPlan`。任務紀錄鍵包含計畫版本、原訂日期及任務鍵。口說、重測、耗時等紀錄與首次成績分開，首次成績儲存一次後鎖定。週日原英文課做過口說，可在當日口說任務登記。
+
+一般完整週綜合原排整回英聽的專注時間為週一至日 80、50、90、55、50、160、170 分鐘。每回英聽預留約 20 分鐘，週六另留 20 分鐘休息，模擬日第三節使用當日原排英聽。備考任務不列入英聽獎勵與扣款。
+
+首次發布備考功能時，先在 `yenlab-bear-study` 部署本專案的 Firestore 規則，再發布 GitHub Pages。規則沿用原家庭身分，新增備考紀錄的存取。無資料遷移或排程批次寫入。
+
 ## 發布驗證
 
 - 當日任務上方的待補練習列出實際台灣今天以前尚未整回完成的英聽，依原訂日期排列，保留日期、回次、進度與扣款。切換查看日期不影響待補範圍；完成必要訂正後自動移除，後續日期仍照原排程。
@@ -24,7 +34,7 @@ GitHub Pages 提供登入網頁和讀書室。Firebase 專案 `yenlab-bear-study
 ## 本機檢查
 
 ```text
-node --test bear-study/tests/progress.test.mjs
+node --test bear-study/tests/gezhi-plan.test.mjs bear-study/tests/progress.test.mjs bear-study/tests/rewards.test.mjs
 python -B bear-study/tests/check_player_build.py tmp/bear-study-qa/english-listening-practice
 ```
 

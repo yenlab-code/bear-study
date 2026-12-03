@@ -17,6 +17,8 @@ const headers = user => ({'Content-Type': 'application/json',
   ...(user ? {Authorization: 'Bearer ' + (user === 'owner' ? user : fake(user))} : {})});
 function field(value) {
   if (value?.timestampValue) return value;
+  if (value === null) return {nullValue: null};
+  if (typeof value === 'boolean') return {booleanValue: value};
   if (typeof value === 'string') return {stringValue: value};
   if (Number.isInteger(value)) return {integerValue: String(value)};
   if (Array.isArray(value)) return {arrayValue: {values: value.map(field)}};
@@ -95,3 +97,31 @@ await read(historyPath, stranger, 403);
 await save(scope + '/payments/L002', {amount: 5}, parent, 200, 'paidAt');
 await save(scope + '/payments/L002', {amount: 5}, parent, 403, 'paidAt');
 console.log('Historical completion verified without invented answers, with a capped and deduplicated payout.');
+
+const gezhi = scope + '/gezhiPlan/';
+const math = gezhi + 'task-gz116-v1-2026-12-07-math';
+const instance = {originalDate: '2026-12-07', plannedMinutes: 30,
+  taskTitle: 'Synthetic test task', taskSubject: 'Math', taskDescription: 'Test description'};
+const first = {...instance, actualMinutes: 0, firstTotal: 6, firstCorrect: 0, reviewDate: '2026-12-07'};
+const config = {exam: '2027-03-01', priorExam: '2027-03-06', changedOn: '2026-12-03'};
+await save(gezhi + 'config', config, student, 403, 'updatedAt');
+await save(gezhi + 'config', config, parent, 200, 'updatedAt');
+await save(gezhi + 'day-2026-12-07', {mode: 'short', late: false}, student, 200, 'updatedAt');
+await save(gezhi + 'book-math', {status: 'Synthetic verified'}, parent, 200, 'updatedAt');
+await save(math, {...instance, scheduledDate: '2026-12-08', adjustReason: 'Synthetic fixture'}, student, 403, 'updatedAt');
+await save(math, {...first, firstCorrect: 7}, student, 403, 'updatedAt');
+await save(math, first, stranger, 403, 'updatedAt');
+const score = await save(math, first, student, 200, ['completedAt', 'updatedAt']);
+const completedLog = {...first, completedAt: score.writeResults[0].transformResults[0]};
+await save(math, {...completedLog, firstCorrect: 1}, parent, 403, 'updatedAt');
+await save(math, {...completedLog, cancelled: true, adjustReason: 'Changed'}, parent, 403, 'updatedAt');
+await save(math, {...completedLog, retry0: 'Correct after revision'}, parent, 200, 'updatedAt');
+await read(math, student, 200);
+await read(math, stranger, 403);
+await read(math, null, 403);
+const talk = gezhi + 'task-gz116-v1-2026-12-13-talk';
+const speaking = {...instance, originalDate: '2026-12-13', plannedMinutes: 20, inClass: true, content: 0, clarity: null};
+await save(talk, speaking, student, 200, ['completedAt', 'updatedAt']);
+const postponed = gezhi + 'task-gz116-v1-2026-12-07-chinese';
+await save(postponed, {...instance, scheduledDate: '2026-12-10', adjustReason: 'Synthetic family change'}, parent, 200, 'updatedAt');
+console.log('Gezhi plan verified: family isolation, permissions, immutable first scores, and separate practice records.');

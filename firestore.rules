@@ -97,6 +97,68 @@ service cloud.firestore {
         && data.confirmedBy == request.auth.uid && data.recordedAt == request.time;
     }
 
+    function planDate(value) {
+      return value is string && value.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+    function optionalDate(data, key) {
+      let value = data.get(key, null);
+      return value == null || planDate(value);
+    }
+    function optionalText(data, key, limit) {
+      let value = data.get(key, null);
+      return value == null || (value is string && value.size() <= limit);
+    }
+    function optionalInt(data, key, min, max) {
+      let value = data.get(key, null);
+      return value == null || (value is int && value >= min && value <= max);
+    }
+    function gezhiLog(id, data, old) {
+      return data.keys().hasOnly(['originalDate', 'plannedMinutes', 'taskTitle', 'taskSubject', 'taskDescription', 'updatedAt', 'completedAt',
+          'scheduledDate', 'cancelled', 'adjustReason', 'inClass', 'actualMinutes', 'firstCorrect', 'firstTotal',
+          'cause', 'notes', 'original', 'correction', 'goal1', 'goal2', 'speakingDate',
+          'content', 'usage', 'coherence', 'interaction', 'clarity', 'reviewDate', 'retry0', 'retry1', 'retry2'])
+        && planDate(data.originalDate) && id.matches('task-gz116-v1-' + data.originalDate + '-[a-zA-Z]+')
+        && data.plannedMinutes is int && data.plannedMinutes >= 0 && data.plannedMinutes <= 150
+        && data.originalDate == old.get('originalDate', data.originalDate)
+        && data.plannedMinutes == old.get('plannedMinutes', data.plannedMinutes)
+        && data.taskTitle is string && data.taskTitle.size() <= 100 && data.taskTitle == old.get('taskTitle', data.taskTitle)
+        && data.taskSubject is string && data.taskSubject.size() <= 20 && data.taskSubject == old.get('taskSubject', data.taskSubject)
+        && data.taskDescription is string && data.taskDescription.size() <= 800 && data.taskDescription == old.get('taskDescription', data.taskDescription)
+        && optionalInt(data, 'actualMinutes', 0, 600)
+        && optionalInt(data, 'firstCorrect', 0, 500) && optionalInt(data, 'firstTotal', 1, 500)
+        && (data.get('firstTotal', null) == null ? data.get('firstCorrect', null) == null
+          : (data.firstCorrect is int && data.firstCorrect <= data.firstTotal))
+        && (old.get('firstTotal', null) == null || (old.firstTotal == data.firstTotal && old.firstCorrect == data.firstCorrect))
+        && (old.get('completedAt', null) == null
+          ? (data.get('completedAt', null) == null || data.completedAt == request.time)
+          : old.completedAt == data.completedAt)
+        && data.get('inClass', false) is bool && data.get('cancelled', false) is bool
+        && optionalDate(data, 'scheduledDate') && optionalDate(data, 'reviewDate') && optionalDate(data, 'speakingDate')
+        && optionalText(data, 'cause', 20) && optionalText(data, 'notes', 400)
+        && optionalText(data, 'original', 400) && optionalText(data, 'correction', 400)
+        && optionalText(data, 'goal1', 160) && optionalText(data, 'goal2', 160)
+        && optionalText(data, 'retry0', 200) && optionalText(data, 'retry1', 200) && optionalText(data, 'retry2', 200)
+        && optionalText(data, 'adjustReason', 200)
+        && ((data.get('scheduledDate', null) == null && !data.get('cancelled', false))
+          || (data.adjustReason is string && data.adjustReason.size() > 0))
+        && optionalInt(data, 'content', 0, 2) && optionalInt(data, 'usage', 0, 2)
+        && optionalInt(data, 'coherence', 0, 2) && optionalInt(data, 'interaction', 0, 2) && optionalInt(data, 'clarity', 0, 2);
+    }
+    function gezhiWrite(uid, id, data, old) {
+      return data.updatedAt == request.time && (
+        (id == 'config' && parent(uid) && data.keys().hasOnly(['exam', 'priorExam', 'changedOn', 'updatedAt'])
+          && planDate(data.exam) && planDate(data.priorExam) && planDate(data.changedOn))
+        || (id.matches('day-[0-9]{4}-[0-9]{2}-[0-9]{2}') && data.keys().hasOnly(['mode', 'late', 'updatedAt'])
+          && data.get('mode', 'standard') in ['standard', 'short'] && data.get('late', false) is bool)
+        || (id.matches('book-(math|eng|zh|mock|feg|idioms|faf|cambridge)') && parent(uid)
+          && data.keys().hasOnly(['status', 'unit', 'pages', 'updatedAt'])
+          && optionalText(data, 'status', 60) && optionalText(data, 'unit', 120) && optionalText(data, 'pages', 60))
+        || (id.matches('task-gz116-v1-.*') && gezhiLog(id, data, old)
+          && (!data.diff(old).affectedKeys().hasAny(['scheduledDate', 'cancelled', 'adjustReason'])
+            || (parent(uid) && old.get('completedAt', null) == null)))
+      );
+    }
+
     match /members/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
     }
@@ -134,6 +196,11 @@ service cloud.firestore {
       allow create: if student(uid) && taskData(uid, id).kind == 'study'
         && request.resource.data.keys().hasOnly(['completedAt'])
         && request.resource.data.completedAt == request.time;
+    }
+    match /students/{uid}/gezhiPlan/{id} {
+      allow read: if family(uid);
+      allow create: if family(uid) && gezhiWrite(uid, id, request.resource.data, {});
+      allow update: if family(uid) && gezhiWrite(uid, id, request.resource.data, resource.data);
     }
   }
 }
