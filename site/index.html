@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Liam 的小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261204-task-groups">
+  <link rel="stylesheet" href="./styles.css?v=20261204-score-list">
 </head>
 <body>
   <header>
@@ -131,8 +131,23 @@
       </section>
       <section id="scores-view" data-panel="scores" aria-labelledby="scores-title" hidden>
         <h2 id="scores-title">英聽成績</h2>
-        <p class="muted">從讀書室開啟英聽後，作答與錯題重練結果會自動同步。首次成績保留原始作答結果。</p>
-        <ul id="scores" class="task-list"></ul>
+        <div class="score-controls">
+          <label>狀態
+            <select id="score-status">
+              <option value="all">全部</option>
+              <option value="in-progress">作答中</option>
+              <option value="review">待訂正</option>
+              <option value="complete">已完成</option>
+            </select>
+          </label>
+          <label>搜尋回次<input id="score-search" type="search" inputmode="numeric" placeholder="例如 12" maxlength="20"></label>
+        </div>
+        <p id="score-page-status" class="muted" role="status"></p>
+        <ul id="scores" class="task-list score-list"></ul>
+        <nav id="score-pages" class="score-pages" aria-label="英聽成績分頁" hidden>
+          <button id="score-previous" type="button">上一頁</button>
+          <button id="score-next" type="button">下一頁</button>
+        </nav>
       </section>
       <section id="gezhi-view" data-panel="gezhi" aria-label="格致備考計畫" hidden></section>
       <section id="parent-tools" class="panel" data-panel="parent" hidden>
@@ -186,6 +201,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./room.js?v=20261204-task-groups"></script>
+  <script type="module" src="./room.js?v=20261204-score-list"></script>
 </body>
 </html>

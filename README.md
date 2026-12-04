@@ -19,6 +19,7 @@ GitHub Pages 提供登入網頁和讀書室。Firebase 專案 `yenlab-bear-study
 ## 發布驗證
 
 - 當日頁先列選定日期的英聽，下方的「英聽待補」預設收合，依原訂日期顯示台灣今天以前尚未整回完成的英聽、進度與扣款。切換查看日期不影響待補範圍。一般讀書任務在有安排時獨立顯示，格致草案不計入日、週完成項數。
+- 英聽成績依回次由新到舊、每頁 10 回，可依回次與狀態篩選。展開單一回次可查錯題、重練結果與同步時間。網站外補登沿用原紀錄，首次成績未提供時保留空值。
 
 - GitHub Pages 網址為 [小熊讀書室](https://yenlab-code.github.io/bear-study/)。英聽播放器以同一網域的 `/bear-study/` 相對位置載入同步程式。
 - GitHub Pages 從 `gh-pages` 分支的根目錄提供檔案。儲存庫的 `main` 分支維護此專案。發布前執行 `git subtree split --prefix=site --branch=gh-pages`，再依一般 Git 流程推送分支。
@@ -30,7 +31,7 @@ GitHub Pages 提供登入網頁和讀書室。Firebase 專案 `yenlab-bear-study
 ## 本機檢查
 
 ```text
-node --test bear-study/tests/gezhi-plan.test.mjs bear-study/tests/progress.test.mjs bear-study/tests/rewards.test.mjs
+node --test bear-study/tests/*.test.mjs
 python -B bear-study/tests/check_player_build.py tmp/bear-study-qa/english-listening-practice
 ```
 
