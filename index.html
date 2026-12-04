@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Liam 的小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261204-score-list">
+  <link rel="stylesheet" href="./styles.css?v=20261204-week-list">
 </head>
 <body>
   <header>
@@ -127,7 +127,7 @@
       </section>
       <section id="week-view" data-panel="week" aria-labelledby="week-title" hidden>
         <div class="section-title"><h2 id="week-title">本週計畫</h2><span id="week" class="muted"></span></div>
-        <div id="weekly"></div>
+        <ul id="weekly" class="task-list week-list"></ul>
       </section>
       <section id="scores-view" data-panel="scores" aria-labelledby="scores-title" hidden>
         <h2 id="scores-title">英聽成績</h2>
@@ -201,6 +201,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./room.js?v=20261204-score-list"></script>
+  <script type="module" src="./room.js?v=20261204-week-list"></script>
 </body>
 </html>
