@@ -1,5 +1,5 @@
-import {baseMinutes, daysUntil, examDate, examSchedule, materials, phaseFor, planEnd, planStart, poster,
-  reviewDates, shiftDay, source, speakingPrompt, weekNumber, weeks, weekStart} from './gezhi-plan.mjs?v=20261203-ticket';
+import {daysUntil, examSchedule, materials, poster, reviewDates, source, speakingPrompt, validDay,
+  weeks, weekStart} from './gezhi-plan.mjs?v=20261203-ticket';
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -63,7 +63,47 @@ const course = [
   ['50～60 分', '記評量，選兩個句型及 3～5 個常用搭配']
 ];
 
-export function renderGezhi(container, {date, today, exam, records, editBook}) {
+function savedTask(log) {
+  const row = el('li', '', 'card');
+  const status = log.cancelled ? '已取消' : log.inClass ? '原英文課已完成' : log.completedAt ? '已完成' : '已填寫紀錄';
+  row.append(el('h3', log.taskTitle), el('p', '原訂 ' + log.originalDate + '｜' + status, 'muted'));
+  const fields = [
+    ['調整日期', log.scheduledDate], ['調整原因', log.adjustReason],
+    ['實際分鐘', log.actualMinutes], ['首次答對', log.firstTotal == null ? null : log.firstCorrect + '／' + log.firstTotal],
+    ['失分原因', log.cause], ['待請教或訂正', log.notes], ['口說原句', log.original], ['口說修正句', log.correction],
+    ['重測目標 1', log.goal1], ['重測目標 2', log.goal2], ['口說重測日', log.speakingDate],
+    ...rubric.map(([label], index) => [label + '評量', log[['content', 'usage', 'coherence', 'interaction', 'clarity'][index]]])
+  ];
+  if (log.reviewDate) fields.push(['重測起算日', log.reviewDate]);
+  const dates = validDay(log.reviewDate) ? reviewDates(log.reviewDate) : [];
+  for (let i = 0; i < 3; i++) {
+    const label = '第 ' + [1, 3, 7][i] + ' 天重測';
+    const result = log['retry' + i];
+    if (dates[i] || result) fields.push([label, [dates[i], result].filter(Boolean).join('｜')]);
+  }
+  for (const [label, value] of fields) {
+    if (value !== undefined && value !== null && value !== '') row.append(el('p', label + '｜' + value, 'study-record-value'));
+  }
+  return row;
+}
+
+function studyHistory(records) {
+  const entries = Object.entries(records);
+  const logs = entries.filter(([id, log]) => id.startsWith('task-') && log.taskTitle && log.originalDate)
+    .map(([, log]) => log).sort((a, b) => b.originalDate.localeCompare(a.originalDate) || a.taskTitle.localeCompare(b.taskTitle));
+  const late = entries.filter(([id, log]) => id.startsWith('day-') && log.late).map(([id]) => id.slice(4)).sort().reverse();
+  if (!logs.length && !late.length) return details('已儲存的備考紀錄', el('p', '目前沒有已儲存的備考紀錄。'));
+  const section = details('已儲存的備考紀錄');
+  if (logs.length) {
+    const list = el('ul', '', 'task-list study-history');
+    list.append(...logs.map(savedTask));
+    section.append(list);
+  }
+  if (late.length) section.append(el('p', '讀書超過 22:00 的日期｜' + late.join('、')));
+  return section;
+}
+
+export function renderGezhi(container, {today, exam, records, editBook}) {
   const openTitles = new Set([...container.querySelectorAll('details[open]')].map(box => box.firstElementChild.textContent));
   const remaining = daysUntil(today, exam);
   const hero = el('section', '', 'panel gezhi-hero');
@@ -71,7 +111,7 @@ export function renderGezhi(container, {date, today, exam, records, editBook}) {
   const intro = el('div');
   intro.append(el('h2', '格致 116 雙語實驗班備考'),
     el('p', '目標場次 ' + exam + '｜五年級至六年級上學期'),
-    el('p', phaseFor(date, exam) || ('備考起點 ' + planStart), 'muted'));
+    el('p', '教材與範圍準備中，暫停自動排程。', 'muted'));
   hero.append(countdown, intro);
 
   const examInfo = details('考試時間與校方資訊',
@@ -82,21 +122,11 @@ export function renderGezhi(container, {date, today, exam, records, editBook}) {
     el('p', '2026/12/28 晚間 7 點家長說明會。洽詢 02-2985-5892～4。'),
     link('校方招生頁', source), document.createTextNode(' · '), link('招生海報（試程以准考證為準）', poster));
 
-  const roadmap = details('起點檢測與 13 週主題',
-    el('p', '12/04～12/06 起點檢測。用五年級至六上資料記首次成績與時間。12/05 檢測 100 分鐘，另留休息 20 分鐘。未備齊教材可先用學校或補習班資料。'),
-    el('p', '第 1～4 週補基礎，第 5～8 週限時與整合，第 9～11 週陌生題與補強，第 12～13 週減量。'),
-    table(['週次', '數學', '口說與文法', '國語／英語'], weeks.map(([math, talk, grammar, read], i) => {
-      const from = shiftDay(weekStart, i * 7);
-      const through = i === 12 ? planEnd : shiftDay(from, 6);
-      return [(i + 1) + ' · ' + from.slice(5) + '～' + through.slice(5), math, talk + '、' + grammar, read];
-    })));
-  const rhythm = details('每週時間與調整規則',
-    el('p', '原標準週一至週日為 ' + baseMinutes.join('、') + ' 分鐘，共 550 分鐘。'),
-    el('p', '計入每天原排整回英聽後，一般週為 80、50、90、55、50、160、170 分鐘，共 655 分鐘。週六檢討少 10 分鐘，另留兩次 10 分鐘休息；週日原課做過 20 分鐘口說可直接登記，課外自習減至 150 分鐘。'),
-    el('p', '英聽預留約 20 分鐘，實際時間依模式及錯題量而定。短版另列 20 分鐘，可分段接續原排英聽；原訂期限及零用金照舊。'),
-    el('p', '回家先留 20～30 分鐘休息、玩具及生活整理。21:50 檢查餘量，22:00 停止讀書，22:30 前就寢。21:30 後才有空可用短版。週日留 30 分鐘機動，超出就刪新題。'),
-    el('p', '完成率低於 80% 或一週有兩晚讀超過 22:00，下週減量 20%。同類基礎題兩次低於 70%，改做 20 分鐘觀念；兩次達 85% 且能解釋，移 15～20 分鐘給邏輯或限時混合題。'),
-    el('p', '英語短文超過約 5 個關鍵詞要查就先降低難度。相同口說錯誤一週後仍常出現，新搭配減半。每週回想 15～20 個實際用到的字，每天回想 5 個。'));
+  const roadmap = details('備考方向草案',
+    el('p', '先用起點檢測找出需要補強的觀念，再安排基礎複習、限時練習、錯題重測與考前收尾。'),
+    el('p', '教材、章節範圍、每次份量及開始日期待家長確認。以下主題供選材參考。'),
+    table(['參考順序', '數學', '口說與文法', '國語／英語'], weeks.map(([math, talk, grammar, read], i) =>
+      [String(i + 1), math, talk + '、' + grammar, read])));
 
   const books = details('教材與頁碼',
     table(['教材', '用法及進度', ''], materials.map(([key, name, use, status, url]) => {
@@ -105,8 +135,8 @@ export function renderGezhi(container, {date, today, exam, records, editBook}) {
       return [url ? link(name, url) : name, use + '。' + progress, editBook ? button('編輯', () => editBook(key)) : ''];
     })), el('p', '依錯題選章，先試做再添購。教材屬備考建議。'));
 
-  const topic = weeks[weekNumber(date) - 1] || weeks[0];
-  const prompt = speakingPrompt(date);
+  const topic = weeks[0];
+  const prompt = speakingPrompt(weekStart).replace('這週主題', '練習主題');
   const promptNode = el('textarea', '', 'gezhi-prompt');
   promptNode.value = prompt;
   promptNode.readOnly = true;
@@ -127,36 +157,17 @@ export function renderGezhi(container, {date, today, exam, records, editBook}) {
   const copyRow = el('div', '', 'completion-row');
   copyRow.append(copy, result);
   const talk = details('英語口說練習與評量',
-    el('p', '本週主題 ' + topic[1] + '｜目標 ' + topic[2]),
+    el('p', '練習示例 ' + topic[1] + '｜目標 ' + topic[2]),
     el('p', '15 分鐘流程：暖身 2、回答 4、修正 4、關稿重說 3、紀錄 2。熟悉題先說 30～45 秒，再練到 45～60 秒。'),
-    el('p', '先回答再聽提示和訂正。第 4 週熟悉題能給理由，第 8 週說 45～60 秒並接受兩次追問，第 12 週換陌生題仍能組織回答。每兩週由成人陪練 8～10 分鐘。'),
+    el('p', '先回答再聽提示和訂正。從熟悉題加理由開始，再練延長回答、接受追問及換陌生題。'),
     promptNode, copyRow,
     el('h3', '個人練習規準'),
     table(['項目', '0 分', '1 分', '2 分'], rubric),
-    el('p', '五項皆評才有滿分 10 的總分。只有文字時評內容、文法與用字，聲音相關項目留空。可在當日口說卡填寫原句、修正句與重測目標。'));
+    el('p', '五項皆評才有滿分 10 的總分。只有文字時評內容、文法與用字，聲音相關項目留空。'));
   const sunday = details('週日原英文課',
     el('p', '這是替換原課的 60 分鐘模組。課時較短時保留口說與關稿重說，把文法移到原定課外英語時段。'),
     table(['時間', '活動'], course));
-  const sections = [hero, examInfo, roadmap, talk, books, sunday, rhythm];
-  for (const section of sections.slice(1)) section.open = openTitles.has(section.firstElementChild.textContent)
-    || !container.childElementCount && section === talk;
+  const sections = [hero, examInfo, books, studyHistory(records), roadmap, talk, sunday];
+  for (const section of sections.slice(1)) section.open = openTitles.has(section.firstElementChild.textContent);
   container.replaceChildren(...sections);
-}
-
-export function taskRecordText(log) {
-  const minutes = log?.actualMinutes ?? '未紀錄';
-  const first = log?.firstTotal == null ? '未紀錄' : log.firstCorrect + '／' + log.firstTotal;
-  return '實際分鐘 ' + minutes + '｜首次答對 ' + first;
-}
-
-export function retestsOn(records, tasks, date) {
-  const taskMap = new Map([...tasks.values()].flat().map(task => [task.id, task]));
-  return Object.entries(records).flatMap(([id, log]) => {
-    const task = taskMap.get(id);
-    if (!task || log.cancelled) return [];
-    if (log.speakingDate === date) return [{task, date, index: null}];
-    if (!log.reviewDate) return [];
-    const index = reviewDates(log.reviewDate).indexOf(date);
-    return index < 0 ? [] : [{task, date, index}];
-  });
 }
