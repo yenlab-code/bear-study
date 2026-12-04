@@ -3,6 +3,7 @@ import {rewardFor, taipeiDay} from './rewards.mjs?v=20261129-rewards';
 import {examDate, mondayOf, planStart, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
 import {renderGezhi} from './gezhi-view.js?v=20261204-task-groups';
 import {clearGezhiEditor, openBookEditor} from './gezhi-editor.js?v=20261203-ticket';
+import {listeningScorePage, listeningScores} from './listening-scores.mjs?v=20261204-score-list';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -153,51 +154,95 @@ function ledgerLine([volume, reward]) {
   return row;
 }
 
-function scoreLine(volume) {
-  const task = records.tasks[volume];
-  const state = records.progress[volume];
-  const historical = records.historicalCompletions[volume];
-  const answers = state?.answers || [];
-  const wrong = state?.wrong || [];
-  const retry = state?.retry || [];
-  const total = task?.keys?.length || 18;
-  const finished = answers.length === total;
-  const row = el('li', '', finished || historical ? 'card done' : 'card');
-  const header = el('div', '', 'card-top');
-  const title = el('div');
-  title.append(el('span', state?.mode === 'exam' ? '會考模式' : state?.mode === 'ear' ? '磨耳朵模式' : '英聽練習', 'tag'));
-  title.append(el('h3', task?.title || volume));
-  header.append(title, el('span', finished || historical ? '已完成' : '練習中', 'duration'));
-  row.append(header);
-  const stats = el('div', '', 'score-grid');
-  const first = el('div');
-  first.append(el('span', '首次答對'), el('strong', finished ? (total - wrong.length) + '／' + total + ' 題' : '—'));
-  const accuracy = el('div');
-  accuracy.append(el('span', '首次正確率'), el('strong', finished ? Math.round((total - wrong.length) / total * 100) + '%' : '—'));
-  const correction = el('div');
-  correction.append(el('span', '錯題重練'));
-  if (finished && wrong.length === 0) correction.append(el('strong', '首次全對'));
-  else if (finished) {
-    correction.append(el('strong', '已練 ' + retry.length + '／' + wrong.length + ' 題'));
-    if (retry.length && state.version === task?.version) {
-      const corrected = retry.filter((letter, i) => letter === task.keys[wrong[i]]).length;
-      correction.append(el('p', '重練答對 ' + corrected + '／' + retry.length + ' 題', 'muted'));
-    }
-  } else correction.append(el('strong', historical?.earned === 5 ? '已完成' : historical ? '尚無重練結果' : '首次作答中'));
-  stats.append(first, accuracy, correction);
-  row.append(stats);
-  if (!finished) row.append(el('p', historical
-    ? '網站外已完成，首次答對題數未提供。' + (answers.length ? ' 網站作答已答 ' + answers.length + '／' + total + ' 題。' : '')
-    : '已答 ' + answers.length + '／' + total + ' 題，完成後顯示首次成績。', 'muted'));
-  if (wrong.length) row.append(el('p', '首次錯題：' + wrong.map(index => 'Q' + (index + 1)).join('、'), 'task-section'));
-  if (historical) row.append(el('p', '網站外完成日期 ' + historical.completedOn, 'muted'));
-  if (state?.updatedAt?.toDate) {
-    const synced = new Intl.DateTimeFormat('zh-TW', {timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short'}).format(state.updatedAt.toDate());
-    row.append(el('p', '最近同步 ' + synced, 'muted'));
+const scoreTime = new Intl.DateTimeFormat('zh-TW', {timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short'});
+const scoreSources = ['tasks', 'progress', 'historicalCompletions'];
+let scorePage = 1;
+
+function scoreLine(score, expanded) {
+  const {volume, title, status, total, answered, firstCorrect, wrong, retryCount, retryCorrect,
+    mode, updatedAt, historical} = score;
+  const row = el('li', '', 'score-row');
+  const details = el('details', '', 'score-entry');
+  details.dataset.volume = volume;
+  details.setAttribute('name', 'listening-score');
+  details.open = expanded;
+  const summary = el('summary', '', 'score-summary');
+  const first = firstCorrect === null ? (historical ? '首次未提供' : '首次 —')
+    : '首次 ' + firstCorrect + '／' + total + '（' + Math.round(firstCorrect / total * 100) + '%）';
+  const retryProgress = '已重練 ' + retryCount + '／' + wrong.length + ' 題';
+  const state = status === 'complete' ? (firstCorrect === total ? '首次全對' : '已完成')
+    : status === 'review' ? '待訂正' + (firstCorrect === null ? '' : '・重練 ' + retryCount + '／' + wrong.length)
+    : '作答中・已答 ' + answered + '／' + total;
+  const arrow = el('span', '', 'score-arrow');
+  arrow.setAttribute('aria-hidden', 'true');
+  summary.append(el('strong', title, 'score-round'), el('span', first, 'score-first'),
+    el('span', state, 'score-state score-state-' + status), arrow);
+  details.append(summary);
+
+  const body = el('dl', '', 'score-details');
+  if (mode) body.append(el('dt', '練習模式'), el('dd', mode === 'exam' ? '會考模式' : '磨耳朵模式'));
+  if (wrong.length) body.append(el('dt', firstCorrect === null ? '目前錯題' : '首次錯題'),
+    el('dd', wrong.map(index => 'Q' + (index + 1)).join('、')));
+  if (firstCorrect !== null) {
+    body.append(el('dt', '錯題重練'), el('dd', wrong.length
+      ? retryProgress + (retryCorrect === null ? '' : '，答對 ' + retryCorrect + '／' + retryCount + ' 題')
+      : '首次全對'));
+  } else if (historical) {
+    body.append(el('dt', '首次成績'), el('dd', '網站外補登，首次答對題數未提供。'
+      + (answered ? ' 網站作答已答 ' + answered + '／' + total + ' 題。' : '')));
+  } else {
+    body.append(el('dt', '首次作答'), el('dd', '完成 ' + total + ' 題後顯示首次成績。'));
   }
+  if (historical?.completedOn) body.append(el('dt', historical.earned === 5 ? '網站外完成日期' : '網站外首次作答日期'),
+    el('dd', historical.completedOn));
+  if (updatedAt?.toDate) body.append(el('dt', '最近同步'), el('dd', scoreTime.format(updatedAt.toDate())));
+  details.append(body);
+  row.append(details);
   return row;
 }
 
+function renderScores(keepOpen = true) {
+  const list = $('scores');
+  const expanded = keepOpen ? list.querySelector('details[open]')?.dataset.volume : null;
+  const focused = document.activeElement?.closest('#scores details[data-volume]')?.dataset.volume;
+  const scores = listeningScores(records.tasks, records.progress, records.historicalCompletions);
+  const {items, count, current, pages} = listeningScorePage(scores, {
+    status: $('score-status').value,
+    query: $('score-search').value,
+    page: scorePage
+  });
+  scorePage = current;
+  $('score-page-status').textContent = count ? '共 ' + count + ' 回・第 ' + current + '／' + pages + ' 頁'
+    : scores.length ? '共 0 回' : '';
+  $('score-pages').hidden = pages === 1;
+  $('score-previous').disabled = current === 1;
+  $('score-next').disabled = current === pages;
+  list.replaceChildren(...(items.length ? items.map(score => scoreLine(score, expanded === score.volume))
+    : [el('li', scores.length ? '找不到符合的回次，請調整搜尋或篩選。' : '開始練習後，這裡會顯示作答紀錄。', 'empty')]));
+  if (focused) list.querySelector('[data-volume="' + focused + '"] summary')?.focus({preventScroll: true});
+}
+
+for (const [id, event] of [['score-status', 'change'], ['score-search', 'input']]) {
+  $(id).addEventListener(event, () => {
+    scorePage = 1;
+    renderScores(false);
+  });
+}
+
+for (const [id, offset] of [['score-previous', -1], ['score-next', 1]]) {
+  $(id).addEventListener('click', () => {
+    scorePage += offset;
+    renderScores(false);
+    $('scores').querySelector('summary')?.focus();
+  });
+}
+
+$('scores').addEventListener('toggle', event => {
+  if (event.target.tagName !== 'DETAILS' || !event.target.open) return;
+  for (const entry of $('scores').querySelectorAll('details[open]')) {
+    if (entry !== event.target) entry.open = false;
+  }
+}, true);
 function renderWeek(from, grouped) {
   const rows = [];
   for (let i = 0; i < 7; i++) {
@@ -265,11 +310,6 @@ function render() {
   $('today-study-section').hidden = !study.length;
   $('today-study').replaceChildren(...study.map(taskLine));
   renderWeek(from, grouped);
-  const volumes = new Set([...Object.keys(records.progress), ...Object.keys(records.historicalCompletions)]);
-  const scores = Array.from(volumes).filter(volume => records.historicalCompletions[volume] || records.progress[volume]?.answers?.length)
-    .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
-  $('scores').replaceChildren(...(scores.length ? scores.map(scoreLine)
-    : [el('li', '開始第一回練習後，這裡會自動顯示作答紀錄。', 'empty')]));
   const ledger = tasks.filter(task => task.kind === 'listening')
     .map(task => [task.id, rewardStatus(task.id)])
     .filter(([volume, reward]) => reward.earned || reward.deducted || reward.unknown || earnedFor(volume));
@@ -526,6 +566,10 @@ if (!auth) {
     $('gezhi-status').textContent = '';
     $('historical-status').textContent = '';
     $('login-message').textContent = '';
+    $('score-status').value = 'all';
+    $('score-search').value = '';
+    scorePage = 1;
+    renderScores(false);
     setView('today');
     render();
     message('');
@@ -552,6 +596,7 @@ if (!auth) {
         listens.push(onSnapshot(collection(db, 'students', uid, field), {includeMetadataChanges: true}, snapshot => {
           if (revision !== authRevision) return;
           records[field] = Object.fromEntries(snapshot.docs.map(d => [d.id, d.data()]));
+          if (scoreSources.includes(field)) renderScores();
           if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) synced.delete(field);
           else synced.add(field);
           if (field === 'gezhiPlan' && !snapshot.metadata.fromCache) gezhiSynced = true;
