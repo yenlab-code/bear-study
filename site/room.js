@@ -63,6 +63,12 @@ function el(tag, text, className) {
   return item;
 }
 
+function disclosureArrow() {
+  const arrow = el('span', '', 'disclosure-arrow');
+  arrow.setAttribute('aria-hidden', 'true');
+  return arrow;
+}
+
 function action(text, callback) {
   const button = el('button', text);
   button.type = 'button';
@@ -173,10 +179,8 @@ function scoreLine(score, expanded) {
   const state = status === 'complete' ? (firstCorrect === total ? '首次全對' : '已完成')
     : status === 'review' ? '待訂正' + (firstCorrect === null ? '' : '・重練 ' + retryCount + '／' + wrong.length)
     : '作答中・已答 ' + answered + '／' + total;
-  const arrow = el('span', '', 'score-arrow');
-  arrow.setAttribute('aria-hidden', 'true');
   summary.append(el('strong', title, 'score-round'), el('span', first, 'score-first'),
-    el('span', state, 'score-state score-state-' + status), arrow);
+    el('span', state, 'score-state score-state-' + status), disclosureArrow());
   details.append(summary);
 
   const body = el('dl', '', 'score-details');
@@ -237,37 +241,62 @@ for (const [id, offset] of [['score-previous', -1], ['score-next', 1]]) {
   });
 }
 
-$('scores').addEventListener('toggle', event => {
-  if (event.target.tagName !== 'DETAILS' || !event.target.open) return;
-  for (const entry of $('scores').querySelectorAll('details[open]')) {
-    if (entry !== event.target) entry.open = false;
-  }
-}, true);
+for (const list of [$('scores'), $('weekly')]) {
+  list.addEventListener('toggle', event => {
+    if (event.target.tagName !== 'DETAILS' || !event.target.open) return;
+    for (const entry of list.querySelectorAll('details[open]')) {
+      if (entry !== event.target) entry.open = false;
+    }
+  }, true);
+}
+
 function renderWeek(from, grouped) {
+  const weekly = $('weekly');
+  const expanded = role ? weekly.querySelector('details[open]')?.dataset.date : null;
+  const focused = document.activeElement?.closest('#weekly details[data-date]')?.dataset.date;
   const rows = [];
   for (let i = 0; i < 7; i++) {
     const date = shiftDay(from, i);
     const {listening = [], study = []} = grouped.get(date) || {};
-    const section = el('section', '', 'week-day');
-    const header = el('div', '', 'section-title');
-    header.append(el('h3', date.slice(5).replace('-', '/') + '（' + '一二三四五六日'[i] + '）'),
-      action('查看當日', () => {
-        selectedDate = date;
-        $('day').value = date;
-        setView('today');
-        render();
-      }));
-    section.append(header);
-    if (!listening.length && !study.length) section.append(el('p', '當天沒有安排任務。', 'empty'));
+    const tasks = [...listening, ...study];
+    const completed = tasks.filter(taskComplete).length;
+    const categories = [listening.length === 1 ? listening[0].title : listening.length ? '英聽 ' + listening.length + ' 回' : '',
+      study.length ? '其他讀書 ' + study.length + ' 項' : ''].filter(Boolean);
+
+    const row = el('li', '', 'week-row');
+    const details = el('details', '', 'week-entry');
+    details.setAttribute('name', 'weekly-tasks');
+    details.dataset.date = date;
+    details.open = expanded === date;
+    const summary = el('summary', '', 'week-summary');
+    const dateLabel = el('span', '', 'week-date');
+    dateLabel.append(el('strong', date.slice(5).replace('-', '/') + '（' + '一二三四五六日'[i] + '）'));
+    if (date === today) dateLabel.append(el('span', '今天', 'week-today'));
+    summary.append(dateLabel, el('span', categories.join('・') || '沒有安排任務', 'week-overview'),
+      el('span', tasks.length ? '完成 ' + completed + '／' + tasks.length : '', 'week-count'), disclosureArrow());
+
+    const body = el('div', '', 'week-details');
+    const controls = el('div', '', 'week-detail-actions');
+    controls.append(action('查看當日', () => {
+      selectedDate = date;
+      $('day').value = date;
+      setView('today');
+      render();
+      $('day').focus();
+    }));
+    body.append(controls);
     for (const [name, tasks] of [['英聽', listening], ['其他讀書任務', study]]) {
       if (!tasks.length) continue;
       const list = el('ul', '', 'task-list');
       fillList(list, tasks);
-      section.append(el('h4', name, 'week-task-label'), list);
+      body.append(el('p', name, 'week-task-label'), list);
     }
-    rows.push(section);
+    details.append(summary, body);
+    row.append(details);
+    rows.push(row);
   }
-  $('weekly').replaceChildren(...rows);
+  weekly.replaceChildren(...rows);
+  if (focused && !$('week-view').hidden) weekly.querySelector('[data-date="' + focused + '"] summary')?.focus({preventScroll: true});
 }
 
 function render() {
