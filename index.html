@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Liam 的小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261203-v1">
+  <link rel="stylesheet" href="./styles.css?v=20261204-task-groups">
 </head>
 <body>
   <header>
@@ -98,17 +98,21 @@
         <button id="todayBtn" type="button">今天</button>
       </div>
       <p id="room-message" class="message" role="status"></p>
-      <section id="today-view" class="layout" data-panel="today" aria-labelledby="today-tasks-title">
-        <div>
-          <section id="overdue-section" aria-labelledby="overdue-title" hidden>
-            <h2 id="overdue-title">待補練習</h2>
-            <p class="notice">依原訂日期排列；整回及必要的錯題重練完成後，就會從這裡移除。當日任務照原排程顯示。</p>
-            <ul id="overdue" class="task-list"></ul>
+      <section id="today-view" class="layout" data-panel="today" aria-label="當日任務">
+        <div class="day-task-groups">
+          <section aria-labelledby="today-listening-title">
+            <h2 id="today-listening-title">今日英聽</h2>
+            <ul id="today-listening" class="task-list"></ul>
           </section>
-          <h2 id="today-tasks-title">當日任務</h2>
-          <div id="gezhi-day" class="panel" hidden></div>
-          <ul id="today" class="task-list"></ul>
-          <section id="gezhi-retests" class="panel" hidden></section>
+          <details id="overdue-section" class="panel overdue-listening" hidden>
+            <summary id="overdue-title">英聽待補</summary>
+            <p class="muted">依原訂日期排列。整回作答和必要的錯題重練完成後，該回會從這裡移除。</p>
+            <ul id="overdue" class="task-list"></ul>
+          </details>
+          <section id="today-study-section" aria-labelledby="today-study-title" hidden>
+            <h2 id="today-study-title">其他讀書任務</h2>
+            <ul id="today-study" class="task-list"></ul>
+          </section>
         </div>
         <aside>
           <section class="panel" aria-labelledby="weekly-status-title">
@@ -124,7 +128,6 @@
       <section id="week-view" data-panel="week" aria-labelledby="week-title" hidden>
         <div class="section-title"><h2 id="week-title">本週計畫</h2><span id="week" class="muted"></span></div>
         <div id="weekly"></div>
-        <section id="gezhi-review" class="panel" hidden></section>
       </section>
       <section id="scores-view" data-panel="scores" aria-labelledby="scores-title" hidden>
         <h2 id="scores-title">英聽成績</h2>
@@ -137,7 +140,7 @@
         <form id="assign-gezhi" class="gezhi-assign">
           <strong>格致備考目標場次</strong>
           <label>考試日期<input name="examDate" type="date" required></label>
-          <p class="muted">依報名回覆更新。網站會調整未來的考前收尾，並保留已記錄的任務。</p>
+          <p class="muted">依准考證更新目標場次與倒數。格致教材與範圍準備中，暫停自動排程。</p>
           <button type="submit">儲存考試日期</button>
         </form>
         <p id="gezhi-status" class="status" role="status"></p>
@@ -183,6 +186,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./room.js?v=20261203-ticket"></script>
+  <script type="module" src="./room.js?v=20261204-task-groups"></script>
 </body>
 </html>
