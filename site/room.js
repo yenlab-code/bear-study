@@ -1,8 +1,9 @@
 import {auth, db, getMembership} from './firebase.js';
-import {rewardFor, taipeiDay} from './rewards.mjs?v=20261129-rewards';
-import {examDate, mondayOf, planStart, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
-import {renderGezhi} from './gezhi-view.js?v=20261204-task-groups';
-import {clearGezhiEditor, openBookEditor} from './gezhi-editor.js?v=20261203-ticket';
+import {curriculumReward, rewardFor, taipeiDay} from './rewards.mjs?v=20261206-curriculum';
+import {examDate, mondayOf, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
+import {curriculumStart, curriculumTasks, examCountdown} from './gezhi-curriculum.mjs?v=20261206-curriculum';
+import {renderGezhi} from './gezhi-view.js?v=20261206-curriculum';
+import {clearGezhiEditor, openBookEditor, openTaskEditor} from './gezhi-editor.js?v=20261206-curriculum';
 import {listeningScorePage, listeningScores} from './listening-scores.mjs?v=20261204-score-list';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
@@ -82,7 +83,9 @@ function action(text, callback) {
 }
 
 function taskComplete(task) {
-  return task.kind === 'study' ? Boolean(records.studyProgress[task.id]) : earnedFor(task.id) === 5;
+  if (task.kind === 'curriculum') return Boolean(task.log?.completedAt);
+  if (task.kind === 'study') return Boolean(records.studyProgress[task.id]);
+  return earnedFor(task.id) === 5;
 }
 
 function earnedFor(volume) {
@@ -97,13 +100,19 @@ function taskLine(task) {
   const state = records.progress[task.id];
   const historical = records.historicalCompletions[task.id];
   const complete = taskComplete(task);
-  const overdue = task.kind === 'listening' && task.date < today && !complete;
+  const planned = task.kind === 'curriculum';
+  const overdue = (task.kind === 'listening' || planned) && task.date < today && !complete;
   const entry = el('li', '', complete ? 'card done' : 'card');
   const top = el('div', '', 'card-top');
   top.append(el('h3', task.title));
-  if (!overdue) top.append(el('span', task.date.slice(5).replace('-', '/'), 'duration'));
+  const duration = task.duration || (task.minutes ? task.minutes + ' 分鐘' : '');
+  if (planned && duration) top.append(el('span', duration, 'duration'));
+  else if (!overdue) top.append(el('span', task.date.slice(5).replace('-', '/'), 'duration'));
   entry.append(top);
-  if (overdue) entry.append(el('p', '原訂日期：' + task.date.replaceAll('-', '/'), 'task-section'));
+  if (overdue) entry.append(el('p', (planned ? '到期 ' : '原訂日期：') + task.date.replaceAll('-', '/'), 'task-section'));
+  if (planned && task.originalDate !== task.date) {
+    entry.append(el('p', '原排 ' + task.originalDate.replaceAll('-', '/') + '，改至 ' + task.date.replaceAll('-', '/'), 'task-section'));
+  }
   let status = complete ? '已完成' : task.kind === 'listening' ? '尚未作答' : '待完成';
   if (task.kind === 'listening' && state) {
     status = state.earned === 5 ? '整回已完成' : state.earned === 3 ? '首次作答已完成，待錯題重練'
@@ -116,7 +125,13 @@ function taskLine(task) {
     if (reward.deducted) status += ' · 逾期扣款 ' + reward.deducted + ' 元';
     if (reward.unknown) status += ' · 部分完成時間未記錄';
   }
-  if (task.notes) entry.append(el('p', task.notes, 'task-section'));
+  if (planned) {
+    const reward = curriculumReward(task, today);
+    if (overdue) status = '待補做';
+    if (reward.earned) status += ' · 獎勵 ' + reward.earned + ' 元';
+    if (reward.deducted) status += ' · 逾期扣 1 元';
+  }
+  if (task.description || task.notes) entry.append(el('p', task.description || task.notes, 'task-section'));
   const completion = el('div', '', 'completion-row');
   completion.append(el('span', status, 'status'));
   if (role === 'student' && task.kind === 'listening') {
@@ -125,6 +140,9 @@ function taskLine(task) {
     url.searchParams.set('bearStudy', '1');
     you.href = url.href;
     completion.append(you);
+  } else if (planned) {
+    completion.append(action(complete ? '查看／補充紀錄' : '完成／記錄', () =>
+      openTaskEditor(task, saveCurriculumTask, {parent: role === 'parent', exam: configuredExam(), today})));
   } else if (role === 'student' && !complete) {
     completion.append(action('標記完成', () => setDoc(doc(db, 'students', uid, 'studyProgress', task.id),
       {completedAt: serverTimestamp()})));
@@ -150,12 +168,38 @@ async function saveGezhi(id, data) {
   await setDoc(gezhiRef(id), {...data, updatedAt: serverTimestamp()}, {merge: true});
 }
 
-function ledgerLine([volume, reward]) {
+async function saveCurriculumTask(task, fields, complete) {
+  const ref = gezhiRef(task.id);
+  await runTransaction(db, async tx => {
+    const stored = (await tx.get(ref)).data();
+    if (stored?.cancelled || (stored?.scheduledDate || task.originalDate) !== task.date) {
+      throw new Error('任務日期或狀態已更新，請重新開啟任務。');
+    }
+    const patch = {...fields, updatedAt: serverTimestamp()};
+    if (stored?.firstTotal != null) {
+      delete patch.firstTotal;
+      delete patch.firstCorrect;
+    }
+    if (stored?.completedAt) {
+      delete patch.scheduledDate;
+      delete patch.cancelled;
+      delete patch.adjustReason;
+    } else if (complete && !patch.cancelled) {
+      patch.completedAt = serverTimestamp();
+    }
+    if (!stored) Object.assign(patch, {originalDate: task.originalDate, plannedMinutes: task.minutes,
+      taskTitle: task.title, taskSubject: task.subject, taskDescription: task.description});
+    tx.set(ref, patch, {merge: true});
+  });
+}
+
+function ledgerLine([task, reward]) {
   const row = el('tr');
-  let status = reward.completedOn ? '整回完成 ' + reward.completedOn
-    : earnedFor(volume) === 3 ? '待錯題重練' : '尚未完成';
+  const listening = task.kind === 'listening';
+  let status = reward.completedOn ? (listening ? '整回完成 ' : '完成 ') + reward.completedOn
+    : listening && earnedFor(task.id) === 3 ? '待錯題重練' : '尚未完成';
   if (reward.unknown) status += ' · 部分完成時間未記錄';
-  row.append(el('td', records.tasks[volume]?.title || volume), el('td', records.tasks[volume]?.date || '—'),
+  row.append(el('td', task.title), el('td', task.date),
     el('td', reward.earned + ' 元'), el('td', reward.deducted ? '−' + reward.deducted + ' 元' : '0 元'), el('td', status));
   return row;
 }
@@ -306,22 +350,30 @@ function render() {
     today = currentDay;
     $('day').value = selectedDate;
   }
+  const exam = configuredExam();
+  const remaining = examCountdown(today, exam);
+  $('exam-countdown-label').textContent = remaining.days < 0 ? '格致入學考' : '距離格致入學考還有';
+  $('exam-countdown').textContent = remaining.days > 0 ? remaining.days + ' 天'
+    : remaining.days === 0 ? '今天考試' : '考試日期已過';
+  $('exam-countdown-weeks').textContent = remaining.days > 0 ? remaining.weeks + ' 週又 ' + remaining.extraDays + ' 天' : '';
+  $('exam-countdown-date').textContent = exam.split('-').map((part, index) => index ? Number(part) : part).join('/');
+  $('exam-countdown-date').dateTime = exam;
   const tasks = Object.entries(records.tasks).map(([id, value]) => ({id, ...value}))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const planned = role && gezhiSynced ? curriculumTasks(records.gezhiPlan, exam) : [];
   const from = mondayOf(selectedDate);
   const until = shiftDay(from, 7);
   $('week').textContent = from.slice(5).replace('-', '/') + '–' + shiftDay(from, 6).slice(5).replace('-', '/');
   const inWeek = t => t.date >= from && t.date < until;
-  // Only assigned tasks contribute to daily and weekly progress while the Gezhi plan is a draft.
   const grouped = new Map();
-  for (const task of tasks) {
+  for (const task of [...tasks, ...planned]) {
     if (!grouped.has(task.date)) grouped.set(task.date, {listening: [], study: []});
     grouped.get(task.date)[task.kind === 'listening' ? 'listening' : 'study'].push(task);
   }
   const {listening = [], study = []} = grouped.get(selectedDate) || {};
   const assigned = [...listening, ...study];
   const overdueTasks = tasks.filter(t => t.kind === 'listening' && t.date < today && !taskComplete(t));
-  const weekTasks = tasks.filter(inWeek);
+  const weekTasks = [...tasks, ...planned].filter(inWeek);
   const completed = weekTasks.filter(taskComplete).length;
   $('today-title').textContent = selectedDate === today ? '今天的練習' : '選定日的練習';
   $('date').textContent = selectedDate.replaceAll('-', '/');
@@ -338,10 +390,19 @@ function render() {
   fillList($('today-listening'), listening, '這一天沒有安排英聽。');
   $('today-study-section').hidden = !study.length;
   $('today-study').replaceChildren(...study.map(taskLine));
+  const overdueStudy = planned.filter(task => task.date < today && !taskComplete(task))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  $('overdue-study-section').hidden = !overdueStudy.length;
+  if (!overdueStudy.length) $('overdue-study-section').open = false;
+  $('overdue-study-title').textContent = '讀書待補（' + overdueStudy.length + ' 項）';
+  $('overdue-study').replaceChildren(...overdueStudy.map(taskLine));
   renderWeek(from, grouped);
   const ledger = tasks.filter(task => task.kind === 'listening')
-    .map(task => [task.id, rewardStatus(task.id)])
-    .filter(([volume, reward]) => reward.earned || reward.deducted || reward.unknown || earnedFor(volume));
+    .map(task => [task, rewardStatus(task.id)])
+    .filter(([task, reward]) => reward.earned || reward.deducted || reward.unknown || earnedFor(task.id));
+  ledger.push(...planned.map(task => [task, curriculumReward(task, today)])
+    .filter(([, reward]) => reward.earned || reward.deducted));
+  ledger.sort(([a], [b]) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   const earned = ledger.reduce((sum, [, value]) => sum + value.earned, 0);
   const deducted = ledger.reduce((sum, [, value]) => sum + value.deducted, 0);
   const paid = Object.values(records.payments).reduce((sum, value) => sum + value.amount, 0);
@@ -350,7 +411,6 @@ function render() {
   $('deducted').textContent = deducted ? '−' + deducted : '0';
   $('unpaid').textContent = Math.max(0, earned - deducted - paid);
   if (role && gezhiSynced) {
-    const exam = configuredExam();
     renderGezhi($('gezhi-view'), {today, exam, records: records.gezhiPlan,
       editBook: role === 'parent' ? key => openBookEditor(key, records.gezhiPlan, saveGezhi) : null});
     const date = $('assign-gezhi').elements.examDate;
@@ -361,7 +421,7 @@ function render() {
   if (ledger.length) $('ledger').replaceChildren(...ledger.map(ledgerLine));
   else {
     const row = el('tr');
-    const cell = el('td', '完成或逾期的英聽回次會自動顯示在這裡。', 'muted');
+    const cell = el('td', '完成或逾期的任務會自動顯示在這裡。', 'muted');
     cell.colSpan = 5;
     row.append(cell);
     $('ledger').replaceChildren(row);
@@ -495,7 +555,7 @@ $('assign-gezhi').addEventListener('submit', async event => {
   const revision = authRevision;
   button.disabled = true;
   try {
-    if (!validDay(revised) || revised < today || revised <= planStart || revised > '2027-06-30') {
+    if (!validDay(revised) || revised < today || revised <= curriculumStart || revised > '2027-06-30') {
       throw new Error('請輸入有效的未來場次日期，最晚為 2027/06/30。');
     }
     const ref = gezhiRef('config');

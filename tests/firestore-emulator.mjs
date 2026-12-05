@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {applyProgress} from '../site/progress.mjs';
+import {curriculumTasks} from '../site/gezhi-curriculum.mjs';
 
 const project = 'demo-bear-study';
 const base = 'http://127.0.0.1:8187/v1/projects/' + project + '/databases/(default)';
@@ -125,3 +126,15 @@ await save(talk, speaking, student, 200, ['completedAt', 'updatedAt']);
 const postponed = gezhi + 'task-gz116-v1-2026-12-07-chinese';
 await save(postponed, {...instance, scheduledDate: '2026-12-10', adjustReason: 'Synthetic family change'}, parent, 200, 'updatedAt');
 console.log('Gezhi plan verified: family isolation, permissions, immutable first scores, and separate practice records.');
+
+for (const task of [curriculumTasks()[0], curriculumTasks().find(item => item.key === 'tutor')]) {
+  const path = gezhi + task.id;
+  const recorded = {originalDate: task.originalDate, plannedMinutes: task.minutes, taskTitle: task.title,
+    taskSubject: task.subject, taskDescription: task.description, actualMinutes: task.key === 'tutor' ? 240 : 50};
+  await save(path, recorded, stranger, 403, ['completedAt', 'updatedAt']);
+  const result = await save(path, recorded, student, 200, ['completedAt', 'updatedAt']);
+  await save(path, recorded, student, 403, ['completedAt', 'updatedAt']);
+  await save(path, {...recorded, completedAt: result.writeResults[0].transformResults[0], notes: '補充訂正'}, parent, 200, 'updatedAt');
+  await read(path, parent, 200);
+}
+console.log('Published curriculum task IDs, lesson records and immutable completion times verified.');
