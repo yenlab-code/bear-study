@@ -82,6 +82,15 @@ nav, .toolbar, .completion-row { display: flex; flex-wrap: wrap; gap: 10px; alig
 .toolbar input { min-height: 46px; }
 .toolbar #day { width: 188px; max-width: 100%; }
 #today-summary { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.study-controls { display: grid; gap: 12px; margin-top: 14px; }
+.study-controls > button { justify-self: start; }
+.study-completion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.study-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.study-check input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #527752; }
+.study-date { display: grid; gap: 4px; color: var(--muted); font-size: .875rem; }
+.study-date input { width: min(155px, 100%); }
+.study-note { color: var(--muted); font-size: .9rem; }
+.study-note textarea { margin-top: 5px; font-size: 1rem; }
 .notice { background: #fff2cc; border: 2px solid #efdca6; padding: 10px 16px; border-radius: 16px; font-size: .875rem; }
 .muted { color: #77635a; font-size: .9rem; }
 h2 { font-size: 1.25rem; margin: 0 0 12px; }

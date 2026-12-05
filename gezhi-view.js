@@ -1,6 +1,7 @@
 import {examSchedule, materials, poster, reviewDates, shiftDay, source, speakingPrompt, validDay,
   weekNumber, weeks, weekStart} from './gezhi-plan.mjs?v=20261203-ticket';
 import {curriculum, curriculumStart, formatPages, subjects} from './gezhi-curriculum.mjs?v=20261206-curriculum';
+import {studyCompletedOn} from './rewards.mjs?v=20261206-simple-check';
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -58,7 +59,8 @@ const rubric = [
 ];
 function savedTask(log) {
   const row = el('li', '', 'card');
-  const status = log.cancelled ? '已取消' : log.inClass ? '原英文課已完成' : log.completedAt ? '已完成' : '已填寫紀錄';
+  const completedOn = studyCompletedOn(log);
+  const status = log.cancelled ? '已取消' : completedOn ? '已完成 ' + completedOn : '已填寫紀錄';
   row.append(el('h3', log.taskTitle), el('p', '原訂 ' + log.originalDate + '｜' + status, 'muted'));
   const fields = [
     ['調整日期', log.scheduledDate], ['調整原因', log.adjustReason],
