@@ -1,6 +1,6 @@
-import {examSchedule, materials, poster, reviewDates, shiftDay, source, speakingPrompt, validDay,
-  weekNumber, weeks, weekStart} from './gezhi-plan.mjs?v=20261203-ticket';
-import {curriculum, curriculumStart, formatPages, subjects} from './gezhi-curriculum.mjs?v=20261206-curriculum';
+import {examSchedule, materials, poster, reviewDates, source, speakingPrompt, validDay,
+  weekNumber, weeks} from './gezhi-plan.mjs?v=20261203-ticket';
+import {curriculum, formatPages, subjects} from './gezhi-curriculum.mjs?v=20261206-sections';
 import {studyCompletedOn} from './rewards.mjs?v=20261206-simple-check';
 
 function el(tag, text, className) {
@@ -116,12 +116,11 @@ export function renderGezhi(container, {today, exam, records, editBook}) {
 
   const dateLabel = date => date.slice(5).split('-').map(Number).join('/');
   const roadmap = details('四科每週進度',
-    el('p', '以下使用 PDF 頁碼。當日任務會列出該次頁碼及完成要求。第一週記下作答和訂正的用時，供家長調整後續時段。'),
-    table(['日期', ...Object.values(subjects)], [
-      [dateLabel(curriculumStart), 'p.2–3', 'p.4–7', '—', '—'],
-      ...curriculum.map((week, i) => [dateLabel(shiftDay(weekStart, i * 7)) + '～' + dateLabel(shiftDay(weekStart, i * 7 + 6)),
-        ...week.map(ranges => formatPages(ranges) || '機動補題與重做')])
-    ]),
+    el('p', '每次做到一個完整段落、題組或回次。下表使用 PDF 頁碼。兩段共用一頁時，依當日任務標示的標題接續。第一週記下作答和訂正的用時，供家長調整後續時段。'),
+    table(['日期', ...Object.values(subjects)], curriculum.map(({first, last, pages}) => [
+      first === last ? dateLabel(first) : dateLabel(first) + '～' + dateLabel(last),
+      ...pages.map(ranges => formatPages(ranges) || (first === last ? '—' : '機動補題與重做'))
+    ])),
     el('p', '2/27 模擬數學與數學邏輯各 50 分鐘，2/28 練英語、英聽與國語合卷 50 分鐘。'),
     el('p', '3/1～3/5 複習錯題、口說和應試準備。Anki 卡片準備好後再加入每日複習。'));
 
