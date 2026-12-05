@@ -1,12 +1,12 @@
 import {auth, db, getMembership} from './firebase.js';
-import {curriculumReward, rewardFor, taipeiDay} from './rewards.mjs?v=20261206-curriculum';
+import {curriculumReward, rewardFor, studyCompletedOn, taipeiDay} from './rewards.mjs?v=20261206-simple-check';
 import {examDate, mondayOf, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
 import {curriculumStart, curriculumTasks, examCountdown} from './gezhi-curriculum.mjs?v=20261206-curriculum';
-import {renderGezhi} from './gezhi-view.js?v=20261206-curriculum';
-import {clearGezhiEditor, openBookEditor, openTaskEditor} from './gezhi-editor.js?v=20261206-curriculum';
+import {renderGezhi} from './gezhi-view.js?v=20261206-simple-check';
+import {clearGezhiEditor, openBookEditor, openScheduleEditor} from './gezhi-editor.js?v=20261206-simple-check';
 import {listeningScorePage, listeningScores} from './listening-scores.mjs?v=20261204-score-list';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc}
+import {collection, doc, getDoc, getDocFromServer, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc}
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
@@ -18,6 +18,8 @@ const records = {tasks: {}, progress: {}, payments: {}, studyProgress: {}, histo
 let listens = [], role, uid, authRevision = 0;
 let selectedDate = today;
 let gezhiSynced = false;
+let canReviewCompletion = false;
+const noteDrafts = new Map();
 const viewButtons = Array.from(document.querySelectorAll('[data-view]'));
 const viewPanels = Array.from(document.querySelectorAll('[data-panel]'));
 const message = text => { $('room-message').textContent = text; };
@@ -83,7 +85,7 @@ function action(text, callback) {
 
 function taskComplete(task) {
   if (task.kind === 'curriculum') return Boolean(task.log?.completedAt);
-  if (task.kind === 'study') return Boolean(records.studyProgress[task.id]);
+  if (task.kind === 'study') return Boolean(records.studyProgress[task.id]?.completedAt);
   return earnedFor(task.id) === 5;
 }
 
@@ -93,6 +95,70 @@ function earnedFor(volume) {
 
 function rewardStatus(volume) {
   return rewardFor(records.tasks[volume], records.progress[volume], records.historicalCompletions[volume], today);
+}
+
+function studyControls(task) {
+  const planned = task.kind === 'curriculum';
+  const log = planned ? task.log : records.studyProgress[task.id];
+  const completedOn = studyCompletedOn(log);
+  const controls = el('div', '', 'study-controls');
+  const completion = el('div', '', 'study-completion');
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.checked = Boolean(completedOn);
+  check.disabled = Boolean(completedOn) || role !== 'student';
+  const label = el('label', '', 'study-check');
+  label.append(check, document.createTextNode(task.key === 'tutor' ? '已完成今天的英文課' : '已完成任務'));
+  check.addEventListener('change', async () => {
+    check.disabled = true;
+    message('');
+    try { await saveStudyTask(task, {}, {complete: true}); }
+    catch (error) { check.checked = false; check.disabled = false; message(error.message); }
+  });
+  const dateLabel = el('label', '完成日期', 'study-date');
+  const date = document.createElement('input');
+  date.type = 'date';
+  date.value = completedOn;
+  date.max = today;
+  date.readOnly = !canReviewCompletion || !completedOn;
+  date.addEventListener('change', async () => {
+    const value = date.value;
+    if (value === completedOn) return;
+    date.readOnly = true;
+    message('');
+    try { await saveStudyTask(task, {}, {review: 'correct', date: value}); }
+    catch (error) { date.value = completedOn; date.readOnly = false; message(error.message); }
+  });
+  dateLabel.append(date);
+  completion.append(label, dateLabel);
+  controls.append(completion);
+  if (role === 'student' && completedOn) {
+    controls.append(el('small', '誤勾或日期有誤，請家長更正。', 'muted'));
+  }
+  if (canReviewCompletion && completedOn) {
+    controls.append(action('清除勾選', async () => {
+      if (window.confirm('清除此任務的勾選與完成日期？備註會保留，零用金會重新計算。')) {
+        await saveStudyTask(task, {}, {review: 'clear'});
+      }
+    }));
+  }
+  const noteLabel = el('label', '備註（選填）', 'study-note');
+  const note = document.createElement('textarea');
+  note.rows = 2;
+  note.maxLength = 400;
+  note.placeholder = '例如：記下要請教的題號。';
+  const draft = noteDrafts.get(task.id);
+  if (draft?.saved && draft.value.trim() === (log?.notes || '')) noteDrafts.delete(task.id);
+  note.value = noteDrafts.get(task.id)?.value ?? log?.notes ?? '';
+  note.readOnly = role !== 'student';
+  note.dataset.studyNote = task.id;
+  note.addEventListener('input', () => queueStudyNote(task, note.value));
+  noteLabel.append(note);
+  controls.append(noteLabel);
+  if (planned && role === 'parent' && !completedOn) {
+    controls.append(action('調整到期日', () => openScheduleEditor(task, saveStudyTask, {exam: configuredExam(), today})));
+  }
+  return controls;
 }
 
 function taskLine(task) {
@@ -139,13 +205,8 @@ function taskLine(task) {
     url.searchParams.set('bearStudy', '1');
     you.href = url.href;
     completion.append(you);
-  } else if (planned) {
-    completion.append(action(complete ? '查看／補充紀錄' : '完成／記錄', () =>
-      openTaskEditor(task, saveCurriculumTask, {parent: role === 'parent', exam: configuredExam(), today})));
-  } else if (role === 'student' && !complete) {
-    completion.append(action('標記完成', () => setDoc(doc(db, 'students', uid, 'studyProgress', task.id),
-      {completedAt: serverTimestamp()})));
   }
+  if (task.kind !== 'listening') entry.append(studyControls(task));
   entry.append(completion);
   return entry;
 }
@@ -167,26 +228,52 @@ async function saveGezhi(id, data) {
   await setDoc(gezhiRef(id), {...data, updatedAt: serverTimestamp()}, {merge: true});
 }
 
-async function saveCurriculumTask(task, fields, complete) {
-  const ref = gezhiRef(task.id);
+function queueStudyNote(task, value) {
+  clearTimeout(noteDrafts.get(task.id)?.timer);
+  const draft = {value};
+  const revision = authRevision;
+  draft.timer = setTimeout(async () => {
+    try {
+      await saveStudyTask(task, {notes: value.trim() || null});
+      draft.saved = true;
+    } catch (error) {
+      if (revision === authRevision && noteDrafts.get(task.id) === draft) message('備註未儲存。' + error.message);
+    }
+  }, 600);
+  noteDrafts.set(task.id, draft);
+}
+
+async function saveStudyTask(task, fields, {complete = false, review, date} = {}) {
+  const planned = task.kind === 'curriculum';
+  if (!role || !uid) throw new Error('請重新登入後再儲存。');
+  if (review && !canReviewCompletion) throw new Error('只有指定家長可以更正完成日期或清除勾選。');
+  if (review === 'correct' && (!validDay(date) || date < '2020-01-01' || date > taipeiDay(new Date()))) {
+    throw new Error('請填寫有效的完成日期，日期須在今天或以前。');
+  }
+  const ref = planned ? gezhiRef(task.id) : doc(db, 'students', uid, 'studyProgress', task.id);
+  const reviewer = auth.currentUser?.uid;
+  const expected = planned ? task.log : records.studyProgress[task.id];
   await runTransaction(db, async tx => {
     const stored = (await tx.get(ref)).data();
-    if (stored?.cancelled || (stored?.scheduledDate || task.originalDate) !== task.date) {
+    if (planned && (stored?.cancelled || (stored?.scheduledDate || task.originalDate) !== task.date)) {
       throw new Error('任務日期或狀態已更新，請重新開啟任務。');
     }
     const patch = {...fields, updatedAt: serverTimestamp()};
-    if (stored?.firstTotal != null) {
-      delete patch.firstTotal;
-      delete patch.firstCorrect;
+    if (review) {
+      if (!expected?.completedAt || !stored?.completedAt?.isEqual(expected.completedAt)
+          || studyCompletedOn(stored) !== studyCompletedOn(expected)) {
+        throw new Error('完成紀錄已更新，請重新確認。');
+      }
+      patch.completionReview = {action: review, previousDate: stored.dateOverride || stored.completedAt,
+        reviewedAt: serverTimestamp(), reviewedBy: reviewer};
+      patch.dateOverride = review === 'correct' ? Timestamp.fromDate(new Date(date + 'T00:00:00+08:00')) : null;
+      if (review === 'clear') patch.completedAt = null;
+    } else {
+      if (complete && stored?.completedAt) return;
+      if (complete) patch.completedAt = serverTimestamp();
+      if ('scheduledDate' in patch && stored?.completedAt) throw new Error('任務已完成。');
     }
-    if (stored?.completedAt) {
-      delete patch.scheduledDate;
-      delete patch.cancelled;
-      delete patch.adjustReason;
-    } else if (complete && !patch.cancelled) {
-      patch.completedAt = serverTimestamp();
-    }
-    if (!stored) Object.assign(patch, {originalDate: task.originalDate, plannedMinutes: task.minutes,
+    if (planned && !stored) Object.assign(patch, {originalDate: task.originalDate, plannedMinutes: task.minutes,
       taskTitle: task.title, taskSubject: task.subject, taskDescription: task.description});
     tx.set(ref, patch, {merge: true});
   });
@@ -343,6 +430,8 @@ function renderWeek(from, grouped) {
 }
 
 function render() {
+  const note = document.activeElement;
+  const noteTask = note?.dataset?.studyNote;
   const currentDay = taipeiDay(new Date());
   if (currentDay !== today) {
     if (selectedDate === today) selectedDate = currentDay;
@@ -424,6 +513,14 @@ function render() {
     cell.colSpan = 5;
     row.append(cell);
     $('ledger').replaceChildren(row);
+  }
+  if (noteTask && !note.isConnected) {
+    const replacement = [...document.querySelectorAll('[data-study-note]')]
+      .find(field => field.dataset.studyNote === noteTask && field.getClientRects().length);
+    if (replacement) {
+      replacement.focus({preventScroll: true});
+      replacement.setSelectionRange(note.selectionStart, note.selectionEnd);
+    }
   }
 }
 
@@ -635,7 +732,10 @@ if (!auth) {
     for (const unsubscribe of listens) unsubscribe();
     listens = [];
     for (const field of Object.keys(records)) records[field] = {};
+    for (const draft of noteDrafts.values()) clearTimeout(draft.timer);
+    noteDrafts.clear();
     gezhiSynced = false;
+    canReviewCompletion = false;
     clearGezhiEditor();
     role = uid = null;
     selectedDate = today;
@@ -666,6 +766,7 @@ if (!auth) {
       const member = await getMembership(user.uid);
       if (revision !== authRevision) return;
       role = member?.role;
+      canReviewCompletion = role === 'parent' && member.reviewStudyCompletion === true;
       uid = role === 'student' ? user.uid : role === 'parent' ? member.studentUid : null;
       if (!uid) throw new Error('這個帳號尚未加入讀書室，請通知家長。');
       $('parent-tab').hidden = role !== 'parent';

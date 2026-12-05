@@ -23,6 +23,9 @@ function field(value) {
   if (typeof value === 'string') return {stringValue: value};
   if (Number.isInteger(value)) return {integerValue: String(value)};
   if (Array.isArray(value)) return {arrayValue: {values: value.map(field)}};
+  if (value && typeof value === 'object') {
+    return {mapValue: {fields: Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, field(nested)]))}};
+  }
   throw new TypeError('Unexpected fixture field');
 }
 async function save(path, data, user, expected, stamp) {
@@ -138,3 +141,35 @@ for (const task of [curriculumTasks()[0], curriculumTasks().find(item => item.ke
   await read(path, parent, 200);
 }
 console.log('Published curriculum task IDs, lesson records and immutable completion times verified.');
+
+const dateParent = 'test-date-parent';
+await save('members/' + dateParent, {role: 'parent', studentUid: student, reviewStudyCompletion: true}, 'owner', 200);
+const manualId = 'plan-00000000-0000-0000-0000-000000000001';
+await save(scope + '/tasks/' + manualId, {kind: 'study', date: '2026-12-06', title: 'Manual test', notes: ''}, parent, 200);
+const reviewedTask = curriculumTasks()[1];
+for (const [path, metadata] of [[gezhi + reviewedTask.id, {originalDate: reviewedTask.originalDate, plannedMinutes: reviewedTask.minutes,
+  taskTitle: reviewedTask.title, taskSubject: reviewedTask.subject, taskDescription: reviewedTask.description}],
+  [scope + '/studyProgress/' + manualId, {}]]) {
+  const original = {...metadata, notes: 'Keep this note'};
+  await save(path, original, student, 200, 'updatedAt');
+  await save(path, original, dateParent, 403, ['completedAt', 'updatedAt']);
+  const checked = await save(path, original, student, 200, ['completedAt', 'updatedAt']);
+  const completedAt = checked.writeResults[0].transformResults[0];
+  const dateOverride = {timestampValue: '2025-12-05T16:00:00Z'};
+  const correction = {...original, completedAt, dateOverride,
+    completionReview: {action: 'correct', previousDate: completedAt, reviewedBy: dateParent}};
+  const stamps = ['completionReview.reviewedAt', 'updatedAt'];
+  await save(path, correction, student, 403, stamps);
+  await save(path, {...correction, completionReview: {...correction.completionReview, reviewedBy: parent}}, parent, 403, stamps);
+  await save(path, {...correction, dateOverride: {timestampValue: '2099-12-05T16:00:00Z'}}, dateParent, 403, stamps);
+  await save(path, {...correction, dateOverride: {timestampValue: '2025-12-05T17:00:00Z'}}, dateParent, 403, stamps);
+  await save(path, correction, dateParent, 200, stamps);
+  const clear = {...original, completedAt: null, dateOverride: null,
+    completionReview: {action: 'clear', previousDate: dateOverride, reviewedBy: dateParent}};
+  await save(path, {...clear, notes: 'Replacing the note is forbidden'}, dateParent, 403, stamps);
+  const cleared = await save(path, clear, dateParent, 200, stamps);
+  const reviewTime = cleared.writeResults[0].transformResults[0];
+  await save(path, {...clear, completionReview: {...clear.completionReview, reviewedAt: reviewTime}}, student, 200,
+    ['completedAt', 'updatedAt']);
+}
+console.log('Study checkmarks, optional notes, authorized date changes and note-preserving resets verified.');

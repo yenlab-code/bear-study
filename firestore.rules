@@ -112,8 +112,37 @@ service cloud.firestore {
       let value = data.get(key, null);
       return value == null || (value is int && value >= min && value <= max);
     }
+    function dateEditor(uid) {
+      return parent(uid) && member().get('reviewStudyCompletion', false) == true;
+    }
+    function validCompletionDate(value) {
+      return value is timestamp && value >= timestamp.date(2020, 1, 1)
+        && value <= (request.time + duration.value(8, 'h')).date() - duration.value(8, 'h')
+        && (value + duration.value(8, 'h')).time() == duration.value(0, 's');
+    }
+    function ordinaryCompletion(uid, data, old) {
+      let before = old.get('completedAt', null);
+      let after = data.get('completedAt', null);
+      return (before == null ? (after == null || (student(uid) && after == request.time)) : after == before)
+        && data.get('dateOverride', null) == old.get('dateOverride', null)
+        && data.get('completionReview', null) == old.get('completionReview', null);
+    }
+    function reviewedCompletion(uid, data, old) {
+      let before = old.get('completedAt', null);
+      let previous = old.get('dateOverride', null);
+      let override = data.get('dateOverride', null);
+      let review = data.get('completionReview', {});
+      return dateEditor(uid) && before is timestamp
+        && data.diff(old).affectedKeys().hasOnly(['completedAt', 'dateOverride', 'completionReview', 'updatedAt'])
+        && data.updatedAt == request.time
+        && review.keys().hasOnly(['action', 'previousDate', 'reviewedAt', 'reviewedBy'])
+        && review.reviewedAt == request.time && review.reviewedBy == request.auth.uid
+        && review.previousDate == (previous == null ? before : previous)
+        && ((review.action == 'correct' && data.completedAt == before && validCompletionDate(override))
+          || (review.action == 'clear' && data.get('completedAt', null) == null && override == null));
+    }
     function gezhiLog(id, data, old) {
-      return data.keys().hasOnly(['originalDate', 'plannedMinutes', 'taskTitle', 'taskSubject', 'taskDescription', 'updatedAt', 'completedAt',
+      return data.keys().hasOnly(['originalDate', 'plannedMinutes', 'taskTitle', 'taskSubject', 'taskDescription', 'updatedAt', 'completedAt', 'dateOverride', 'completionReview',
           'scheduledDate', 'cancelled', 'adjustReason', 'inClass', 'actualMinutes', 'firstCorrect', 'firstTotal',
           'cause', 'notes', 'original', 'correction', 'goal1', 'goal2', 'speakingDate',
           'content', 'usage', 'coherence', 'interaction', 'clarity', 'reviewDate', 'retry0', 'retry1', 'retry2'])
@@ -129,9 +158,6 @@ service cloud.firestore {
         && (data.get('firstTotal', null) == null ? data.get('firstCorrect', null) == null
           : (data.firstCorrect is int && data.firstCorrect <= data.firstTotal))
         && (old.get('firstTotal', null) == null || (old.firstTotal == data.firstTotal && old.firstCorrect == data.firstCorrect))
-        && (old.get('completedAt', null) == null
-          ? (data.get('completedAt', null) == null || data.completedAt == request.time)
-          : old.completedAt == data.completedAt)
         && data.get('inClass', false) is bool && data.get('cancelled', false) is bool
         && optionalDate(data, 'scheduledDate') && optionalDate(data, 'reviewDate') && optionalDate(data, 'speakingDate')
         && optionalText(data, 'cause', 20) && optionalText(data, 'notes', 400)
@@ -154,9 +180,17 @@ service cloud.firestore {
           && data.keys().hasOnly(['status', 'unit', 'pages', 'updatedAt'])
           && optionalText(data, 'status', 60) && optionalText(data, 'unit', 120) && optionalText(data, 'pages', 60))
         || (id.matches('task-gz116-v1-.*') && gezhiLog(id, data, old)
-          && (!data.diff(old).affectedKeys().hasAny(['scheduledDate', 'cancelled', 'adjustReason'])
-            || (parent(uid) && old.get('completedAt', null) == null)))
+          && (reviewedCompletion(uid, data, old) || (ordinaryCompletion(uid, data, old)
+            && (!data.diff(old).affectedKeys().hasAny(['scheduledDate', 'cancelled', 'adjustReason'])
+              || (parent(uid) && old.get('completedAt', null) == null)))))
       );
+    }
+    function studyWrite(uid, id, data, old) {
+      return taskData(uid, id).kind == 'study'
+        && data.keys().hasOnly(['completedAt', 'notes', 'dateOverride', 'completionReview', 'updatedAt'])
+        && optionalText(data, 'notes', 400)
+        && (reviewedCompletion(uid, data, old) || (student(uid) && ordinaryCompletion(uid, data, old)
+          && data.get('updatedAt', request.time) == request.time));
     }
 
     match /members/{uid} {
@@ -193,9 +227,8 @@ service cloud.firestore {
     }
     match /students/{uid}/studyProgress/{id} {
       allow read: if family(uid);
-      allow create: if student(uid) && taskData(uid, id).kind == 'study'
-        && request.resource.data.keys().hasOnly(['completedAt'])
-        && request.resource.data.completedAt == request.time;
+      allow create: if family(uid) && studyWrite(uid, id, request.resource.data, {});
+      allow update: if family(uid) && studyWrite(uid, id, request.resource.data, resource.data);
     }
     match /students/{uid}/gezhiPlan/{id} {
       allow read: if family(uid);

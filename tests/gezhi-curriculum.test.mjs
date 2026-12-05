@@ -52,3 +52,13 @@ test('new task penalty is once, with one three-dollar reward after late completi
   assert.equal(moved.length, 1);
   assert.equal(curriculumReward(moved[0], '2026-12-25').deducted, 0);
 });
+
+test('date corrections and cleared checkmarks recalculate the same task reward', () => {
+  const [task] = curriculumTasks();
+  const completedAt = new Date('2026-12-06T16:00:00Z');
+  const dateOverride = new Date('2026-12-05T16:00:00Z');
+  const reviewed = {...task, log: {completedAt, dateOverride, notes: '保留備註'}};
+  assert.deepEqual(curriculumReward(reviewed, '2026-12-07'), {completedOn: '2026-12-06', earned: 3, deducted: 0});
+  reviewed.log.completedAt = null;
+  assert.deepEqual(curriculumReward(reviewed, '2026-12-07'), {completedOn: '', earned: 0, deducted: 1});
+});
