@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Liam 的小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261204-week-list">
+  <link rel="stylesheet" href="./styles.css?v=20261206-curriculum">
 </head>
 <body>
   <header>
@@ -41,6 +41,16 @@
     <div><h1>Liam 的小熊讀書室</h1><small>一步一步完成今天的練習</small></div>
   </header>
   <main>
+    <section class="panel countdown-panel exam-countdown-panel" aria-label="格致入學考倒數">
+      <div>
+        <p id="exam-countdown-label">距離格致入學考還有</p>
+        <div class="countdown-total">
+          <strong id="exam-countdown" class="countdown-number"></strong>
+          <span id="exam-countdown-weeks" class="muted"></span>
+        </div>
+      </div>
+      <time id="exam-countdown-date" datetime="2027-03-06">2027/3/6</time>
+    </section>
     <section class="panel countdown-panel" aria-labelledby="today-title">
       <div>
         <p id="today-title">今天的練習</p>
@@ -54,17 +64,18 @@
       <h2 id="reward-title">小熊零用金</h2>
       <p id="reward-signed-out" class="muted">登入後查看零用金。</p>
       <div id="reward-summary" class="reward-grid" hidden>
-        <div><span>準時獎勵</span><strong><span id="earned">0</span> 元</strong></div>
+        <div><span>任務獎勵</span><strong><span id="earned">0</span> 元</strong></div>
         <div><span>逾期扣款</span><strong><span id="deducted">0</span> 元</strong></div>
         <div><span>累積可領</span><strong><span id="unpaid">0</span> 元</strong></div>
       </div>
       <details id="reward-details" hidden>
         <summary>規則與明細</summary>
-        <p>原訂日期當天或提前完成首次作答得 3 元，當天或提前全對或完成錯題重練再加 2 元，每回最多 5 元。逾期後，每回每天扣 1 元，直到整回及必要的錯題重練完成；補完成當天停止累扣，逾期階段不補發獎勵。原訂日期當天尚未結束不扣款。獎勵與扣款依台灣日期自動計算，不需家長確認。</p>
-        <p class="muted">完成日期以連線同步成功的伺服器時間記錄。累積可領為準時獎勵減逾期扣款與已領款項，最低 0 元。累計已領 <span id="paid">0</span> 元。</p>
+        <p><strong>格致備考</strong>　完成一項得 3 元，逾期每項扣 1 元一次。逾期補完成後，該項淨得 2 元。</p>
+        <p><strong>每日英聽</strong>　原訂日期當天或提前完成首次作答得 3 元，當天或提前全對或完成錯題重練再加 2 元，每回最多 5 元。逾期後，每回每天扣 1 元，直到整回及必要的錯題重練完成。逾期完成不補發準時獎勵。</p>
+        <p class="muted">到期日及完成日以台灣時間計算。完成日期採伺服器同步時間。累積可領為獎勵減逾期扣款與已領款項，最低 0 元。累計已領 <span id="paid">0</span> 元。</p>
         <div class="tablewrap reward-ledger">
           <table>
-            <thead><tr><th scope="col">英聽練習</th><th scope="col">原訂日期</th><th scope="col">準時獎勵</th><th scope="col">逾期扣款</th><th scope="col">完成狀態</th></tr></thead>
+            <thead><tr><th scope="col">任務</th><th scope="col">到期日</th><th scope="col">獎勵</th><th scope="col">逾期扣款</th><th scope="col">完成狀態</th></tr></thead>
             <tbody id="ledger"></tbody>
           </table>
         </div>
@@ -113,6 +124,10 @@
             <h2 id="today-study-title">其他讀書任務</h2>
             <ul id="today-study" class="task-list"></ul>
           </section>
+          <details id="overdue-study-section" class="panel overdue-listening" hidden>
+            <summary id="overdue-study-title">讀書待補</summary>
+            <ul id="overdue-study" class="task-list"></ul>
+          </details>
         </div>
         <aside>
           <section class="panel" aria-labelledby="weekly-status-title">
@@ -122,6 +137,16 @@
               <div><strong id="week-pending">0</strong>待完成</div>
               <progress id="week-progress" max="1" value="0" aria-label="本週任務完成比例"></progress>
             </div>
+          </section>
+          <section class="panel question-marks" aria-labelledby="question-marks-title">
+            <h2 id="question-marks-title">作答記號</h2>
+            <p>記號寫在每題開頭的左邊。作答括號在前，就寫在括號外的左邊。題號在前或沒有括號，就寫在題號左邊。題組每小題也照這個方式標。</p>
+            <ul>
+              <li><strong>？ 猜的</strong>　作答時就標，猜對或猜錯都保留。對答案後查清楚理由。</li>
+              <li><strong>× 有推理卻答錯</strong>　對答案後才標，回查第一個出錯的地方。</li>
+              <li><strong>△ 完全沒頭緒</strong>　想不到第一步就標，先跳過。對完這一段的答案，再翻相關課文或例題。</li>
+            </ul>
+            <p>每題只留一個記號。原先標了 ？ 或 △ 就沿用，訂正後保留供再測。</p>
           </section>
         </aside>
       </section>
@@ -201,6 +226,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./room.js?v=20261204-week-list"></script>
+  <script type="module" src="./room.js?v=20261206-curriculum"></script>
 </body>
 </html>

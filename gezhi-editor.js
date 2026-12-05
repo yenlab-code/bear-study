@@ -54,13 +54,14 @@ const ratingLabels = {content: '內容', usage: '文法與用字', coherence: '�
 
 export function openTaskEditor(task, save, {parent, exam, today}) {
   const log = task.log || {};
-  const talk = task.key === 'talk';
+  const talk = task.key === 'talk' || task.key === 'tutor';
   const inClass = task.classOption || log.inClass;
   const lockedScore = log.firstTotal != null;
-  const showRetests = !talk && !['review', 'mock'].includes(task.key);
+  const showRetests = !talk && !['review', 'mock', 'recap'].includes(task.key);
   const controls = '<fieldset><legend>家長調整排程</legend>'
     + '<label>延期日期<input name="scheduledDate" type="date"></label>'
-    + checkbox('cancelled', '取消此任務') + text('adjustReason', '更改或取消原因', 200) + '</fieldset>';
+    + (task.kind === 'curriculum' ? '' : checkbox('cancelled', '取消此任務'))
+    + text('adjustReason', '調整原因', 200) + '</fieldset>';
   const first = lockedScore
     ? '<p>首次成績已保留。訂正結果請填在重測紀錄。</p>'
     : '<div class="inputs">' + number('firstCorrect', '首次答對題數', 0, 500) + number('firstTotal', '首次總題數', 1, 500) + '</div>';
@@ -76,7 +77,7 @@ export function openTaskEditor(task, save, {parent, exam, today}) {
   const cause = '<label>失分原因<select name="cause"><option value="">未紀錄</option>'
     + ['概念', '讀題／建模', '執行失誤', '配速', '其他'].map(value => '<option>' + value + '</option>').join('') + '</select></label>';
   const allowed = task.canEdit !== false && (!task.excluded || log.cancelled && parent);
-  const editable = task.date <= today && allowed && !log.cancelled;
+  const editable = (task.kind === 'curriculum' || task.date <= today) && allowed && !log.cancelled;
   const mayAdjust = parent && allowed && !log.completedAt;
   const records = checkbox('completed', '標記完成') + (inClass ? checkbox('inClass', '已在週日原英文課完成口說') : '')
     + number('actualMinutes', '實際用時（分鐘）', 0, 600) + (talk ? '' : first + cause)

@@ -35,3 +35,9 @@ export function rewardFor(task, progress = {}, historical = {}, now = taipeiDay(
   return {earned, deducted, completedOn, firstOn,
     unknown: hasUndatedCompletion || progress.earned >= 3 && !firstOn};
 }
+
+export function curriculumReward(task, now = taipeiDay(new Date())) {
+  const completedOn = taipeiDay(task.log?.completedAt);
+  return {completedOn, earned: completedOn ? 3 : 0,
+    deducted: (completedOn || now) > task.date ? 1 : 0};
+}
