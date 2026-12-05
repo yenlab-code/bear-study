@@ -87,8 +87,11 @@ nav, .toolbar, .completion-row { display: flex; flex-wrap: wrap; gap: 10px; alig
 .study-completion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .study-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
 .study-check input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #527752; }
-.study-date { display: grid; gap: 4px; color: var(--muted); font-size: .875rem; }
-.study-date input { width: min(155px, 100%); }
+.study-date { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 155px; max-width: 100%; min-width: 0;
+  color: var(--muted); font-size: .875rem; }
+/* Use the card's width constraints instead of iOS WebKit's native date sizing. */
+.study-date input { -webkit-appearance: none; appearance: none; width: 100%; box-sizing: border-box; min-height: 46px; font-size: 1rem; }
+.study-date input::-webkit-date-and-time-value { text-align: start; }
 .study-note { color: var(--muted); font-size: .9rem; }
 .study-note textarea { margin-top: 5px; font-size: 1rem; }
 .notice { background: #fff2cc; border: 2px solid #efdca6; padding: 10px 16px; border-radius: 16px; font-size: .875rem; }
