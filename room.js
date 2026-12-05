@@ -36,6 +36,7 @@ function setView(view) {
     button.setAttribute('aria-pressed', String(active));
   }
   for (const panel of viewPanels) panel.hidden = panel.dataset.panel !== view;
+  $('question-marks').hidden = view !== 'today' && view !== 'week';
 }
 
 for (const button of viewButtons) button.addEventListener('click', () => setView(button.dataset.view));
