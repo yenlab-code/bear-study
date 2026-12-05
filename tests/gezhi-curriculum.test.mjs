@@ -1,21 +1,71 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {curriculumStart, curriculumTasks, examCountdown, lastBookDay} from '../site/gezhi-curriculum.mjs';
+import {curriculum, curriculumStart, curriculumTasks, examCountdown, lastBookDay, subjects} from '../site/gezhi-curriculum.mjs';
 import {examDate, shiftDay} from '../site/gezhi-plan.mjs';
 import {curriculumReward, taipeiDay} from '../site/rewards.mjs';
 
-test('four books have complete page coverage with no duplicates', () => {
+test('all 631 pages are assigned and every shared page has a matching section boundary', () => {
   const tasks = curriculumTasks();
   const expected = {english: [208, [1, 10, 11, 12]], math: [168, [1, 2, 3]],
     chinese: [206, [1, 9, 10]], aptitude: [62, [1, 2, 62]]};
   for (const [book, [length, frontMatter]] of Object.entries(expected)) {
-    const pages = tasks.flatMap(task => (task.bookPages?.[book] || []).flatMap(([first, last]) =>
-      Array.from({length: last - first + 1}, (_, index) => first + index))).sort((a, b) => a - b);
-    assert.deepEqual(pages, Array.from({length}, (_, index) => index + 1).filter(page => !frontMatter.includes(page)), book);
+    const sections = tasks.flatMap(task => {
+      const ranges = task.bookPages?.[book] || [];
+      return ranges.map(([first, last], i) => ({first, last,
+        startAt: i === 0 ? task.bookBoundaries?.[book]?.startAt : undefined,
+        endBefore: i === ranges.length - 1 ? task.bookBoundaries?.[book]?.endBefore : undefined}));
+    }).sort((a, b) => a.first - b.first);
+    for (const [index, section] of sections.entries()) {
+      const next = sections[index + 1];
+      if (next?.first <= section.last) {
+        assert.equal(next.first, section.last, book);
+        assert.ok(section.endBefore, book + ' p.' + section.last);
+        assert.equal(next.startAt, section.endBefore);
+      } else {
+        assert.equal(section.endBefore, undefined);
+        assert.equal(next?.startAt, undefined);
+      }
+    }
+    const pages = sections.flatMap(({first, last}) =>
+      Array.from({length: last - first + 1}, (_, index) => first + index));
+    assert.deepEqual([...new Set(pages)],
+      Array.from({length}, (_, index) => index + 1).filter(page => !frontMatter.includes(page)), book);
   }
   assert.equal(new Set(tasks.map(task => task.id)).size, tasks.length);
   assert.ok(tasks.every(task => !task.bookPages || task.date <= lastBookDay));
   assert.ok(tasks.every(task => task.date < examDate && /^task-gz116-v1-\d{4}-\d{2}-\d{2}-[a-zA-Z]+$/.test(task.id)));
+});
+
+test('diagnostics, first math unit boundaries and full mock sets follow the book', () => {
+  const tasks = curriculumTasks();
+  const ranges = (date, book) => tasks.find(task => task.date === date && task.bookPages?.[book]).bookPages[book];
+  assert.deepEqual(ranges('2026-12-06', 'english'), [[2, 9]]);
+  assert.deepEqual(ranges('2026-12-07', 'math'), [[8, 10]]);
+  assert.deepEqual(ranges('2026-12-09', 'math'), [[11, 14]]);
+  assert.deepEqual(ranges('2026-12-12', 'math'), [[15, 18]]);
+  assert.deepEqual(ranges('2026-12-13', 'math'), [[19, 22]]);
+  assert.deepEqual(ranges('2027-02-27', 'math'), [[163, 168]]);
+  assert.deepEqual(ranges('2027-02-27', 'aptitude'), [[58, 61]]);
+  assert.deepEqual(ranges('2027-02-28', 'english'), [[199, 204], [207, 208]]);
+  assert.deepEqual(ranges('2027-02-28', 'chinese'), [[204, 206]]);
+});
+
+test('weekly page totals match the daily tasks and weekend time fits the plan', () => {
+  const tasks = curriculumTasks();
+  const flattenPages = ranges => ranges.flatMap(([first, last]) =>
+    Array.from({length: last - first + 1}, (_, i) => first + i));
+  for (const {first, last, pages} of curriculum) {
+    const week = tasks.filter(task => task.date >= first && task.date <= last);
+    Object.keys(subjects).forEach((book, i) => {
+      const dailyPages = week.flatMap(task => flattenPages(task.bookPages?.[book] || []));
+      assert.deepEqual(flattenPages(pages[i]), [...new Set(dailyPages)].sort((a, b) => a - b), book + ' ' + first);
+    });
+    if (first === last) continue;
+    const saturday = week.filter(task => task.date === shiftDay(last, -1));
+    assert.ok(saturday.reduce((minutes, task) => minutes + task.minutes, 45 + 10) <= 180, first);
+    const sunday = week.filter(task => task.date === last && !task.bookPages?.english);
+    assert.ok(sunday.reduce((minutes, task) => minutes + task.minutes, 0) <= 60, first);
+  }
 });
 
 test('diagnostic Sunday has no lesson, regular Sunday lesson has its own task', () => {
@@ -29,7 +79,7 @@ test('diagnostic Sunday has no lesson, regular Sunday lesson has its own task', 
     assert.ok(tasks.some(task => task.date === lesson.date && task.bookPages?.english));
   }
   assert.ok(tasks.every(task => task.kind !== 'listening'));
-  assert.equal(tasks.filter(task => task.date === '2027-02-27').reduce((sum, task) => sum + task.minutes, 0) + 45 + 10, 175);
+  assert.equal(tasks.filter(task => task.date === '2027-02-27').reduce((sum, task) => sum + task.minutes, 0) + 45 + 10, 155);
   assert.equal(tasks.find(task => task.key === 'combined').date, '2027-02-28');
 });
 

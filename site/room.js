@@ -1,8 +1,8 @@
 import {auth, db, getMembership} from './firebase.js';
 import {curriculumReward, rewardFor, studyCompletedOn, taipeiDay} from './rewards.mjs?v=20261206-simple-check';
 import {examDate, mondayOf, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
-import {curriculumStart, curriculumTasks, examCountdown} from './gezhi-curriculum.mjs?v=20261206-curriculum';
-import {renderGezhi} from './gezhi-view.js?v=20261206-simple-check';
+import {curriculumStart, curriculumTasks, examCountdown} from './gezhi-curriculum.mjs?v=20261206-sections';
+import {renderGezhi} from './gezhi-view.js?v=20261206-sections';
 import {clearGezhiEditor, openBookEditor, openScheduleEditor} from './gezhi-editor.js?v=20261206-simple-check';
 import {listeningScorePage, listeningScores} from './listening-scores.mjs?v=20261204-score-list';
 import {onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
