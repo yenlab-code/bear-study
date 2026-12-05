@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Liam 的小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261206-study-date">
+  <link rel="stylesheet" href="./styles.css?v=20261206-rules-disclosure">
 </head>
 <body>
   <header>
@@ -101,8 +101,8 @@
         <span id="today-summary" class="muted" role="status"></span>
       </div>
       <p id="room-message" class="message" role="status"></p>
-      <section id="question-marks" class="panel question-marks" aria-labelledby="question-marks-title">
-        <h2 id="question-marks-title">作答記號規則</h2>
+      <details id="question-marks" class="panel question-marks">
+        <summary>作答記號規則</summary>
         <p><strong>記號寫在哪裡</strong><br>記號寫在每題開頭的左邊。作答括號在前，就寫在括號外的左邊。題號在前或沒有括號，就寫在題號左邊。題組每小題也照同一規則。</p>
         <ul>
           <li><strong>？ 猜的</strong>　作答時就標，猜對或猜錯都保留。對答案後查清楚理由。</li>
@@ -110,7 +110,7 @@
           <li><strong>△ 完全沒頭緒</strong>　想不到第一步就標，先跳過。對完這一段的答案，再翻相關課文或例題。</li>
         </ul>
         <p>每題只留一個記號。原本標了 ？ 或 △，對答案後就沿用，訂正後保留供再測。</p>
-      </section>
+      </details>
       <section id="today-view" class="layout" data-panel="today" aria-label="當日任務">
         <div class="day-task-groups">
           <section aria-labelledby="today-listening-title">
