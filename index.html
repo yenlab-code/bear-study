@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Liam 的小熊讀書室</title>
-  <link rel="stylesheet" href="./styles.css?v=20261206-curriculum">
+  <link rel="stylesheet" href="./styles.css?v=20261206-date-toolbar">
 </head>
 <body>
   <header>
@@ -50,15 +50,6 @@
         </div>
       </div>
       <time id="exam-countdown-date" datetime="2027-03-06">2027/3/6</time>
-    </section>
-    <section class="panel countdown-panel" aria-labelledby="today-title">
-      <div>
-        <p id="today-title">今天的練習</p>
-        <div class="countdown-total">
-          <strong id="date" class="countdown-number"></strong>
-          <span id="today-summary" class="muted"></span>
-        </div>
-      </div>
     </section>
     <section class="panel reward-panel" aria-labelledby="reward-title">
       <h2 id="reward-title">小熊零用金</h2>
@@ -107,6 +98,7 @@
         <label for="day">查看日期</label>
         <input id="day" type="date">
         <button id="todayBtn" type="button">今天</button>
+        <span id="today-summary" class="muted" role="status"></span>
       </div>
       <p id="room-message" class="message" role="status"></p>
       <section id="today-view" class="layout" data-panel="today" aria-label="當日任務">
@@ -226,6 +218,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./room.js?v=20261206-curriculum"></script>
+  <script type="module" src="./room.js?v=20261206-date-toolbar"></script>
 </body>
 </html>
