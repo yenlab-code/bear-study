@@ -143,7 +143,7 @@ function studyControls(task) {
     correctionCheck.checked = corrected;
     correctionCheck.disabled = !completedOn || corrected || role !== 'student';
     const correctionLabel = el('label', '', 'study-check');
-    correctionLabel.append(correctionCheck, document.createTextNode('已用 ChatGPT 完成訂正（＋2 元）'));
+    correctionLabel.append(correctionCheck, document.createTextNode('已用 ChatGPT 訂正錯題或弄懂觀念（＋2 元）'));
     correctionCheck.addEventListener('change', async () => {
       correctionCheck.disabled = true;
       message('');
@@ -152,7 +152,7 @@ function studyControls(task) {
     });
     controls.append(correctionLabel);
     if (canReviewCompletion && corrected) {
-      controls.append(action('取消訂正勾選', async () => {
+      controls.append(action('取消加分勾選', async () => {
         await saveStudyTask(task, {}, {correction: 'clear'});
       }));
     }
@@ -162,7 +162,7 @@ function studyControls(task) {
   }
   if (canReviewCompletion && completedOn) {
     controls.append(action('清除勾選', async () => {
-      const prompt = corrected ? '清除作答勾選也會清除訂正勾選。要繼續嗎？' : '清除此任務的勾選與完成日期？';
+      const prompt = corrected ? '清除作答勾選也會清除加分勾選。要繼續嗎？' : '清除此任務的勾選與完成日期？';
       if (window.confirm(prompt + '備註會保留，零用金會重新計算。')) {
         await saveStudyTask(task, {}, {review: 'clear'});
       }
@@ -219,7 +219,7 @@ function taskLine(task) {
   if (planned) {
     const reward = curriculumReward(task, today);
     if (overdue) status = '待補做';
-    if (reward.correctionBonus) status += ' · 作答 ＋3 元 · 訂正 ＋2 元';
+    if (reward.correctionBonus) status += ' · 作答 ＋3 元 · 訂正或問答 ＋2 元';
     else if (reward.earned) status += ' · 獎勵 ' + reward.earned + ' 元';
     if (reward.deducted) status += ' · 逾期扣 1 元';
   }
@@ -275,7 +275,7 @@ async function saveStudyTask(task, fields, {complete = false, correction, review
   if (!role || !uid) throw new Error('請重新登入後再儲存。');
   if (review && !canReviewCompletion) throw new Error('只有指定家長可以更正完成日期或清除勾選。');
   if (correction && (!canEarnCorrectionBonus(task) || (correction === 'clear' ? !canReviewCompletion : role !== 'student'))) {
-    throw new Error('目前無法變更這項任務的訂正勾選。');
+    throw new Error('目前無法變更這項任務的加分勾選。');
   }
   if (review === 'correct' && (!validDay(date) || date < '2020-01-01' || date > taipeiDay(new Date()))) {
     throw new Error('請填寫有效的完成日期，日期須在今天或以前。');
@@ -308,7 +308,7 @@ async function saveStudyTask(task, fields, {complete = false, correction, review
       if (correction === 'clear') {
         if (!stored.correctedAt) return;
         if (!expected.correctedAt || !stored.correctedAt.isEqual(expected.correctedAt)) {
-          throw new Error('訂正紀錄已更新，請重新確認。');
+          throw new Error('加分紀錄已更新，請重新確認。');
         }
         patch.correctedAt = null;
       } else {
@@ -332,7 +332,7 @@ function ledgerLine([task, reward]) {
   let status = reward.completedOn ? (listening ? '整回完成 ' : '完成 ') + reward.completedOn
     : listening && earnedFor(task.id) === 3 ? '待錯題重練' : '尚未完成';
   if (reward.unknown) status += ' · 部分完成時間未記錄';
-  const amount = reward.earned + ' 元' + (reward.correctionBonus ? '（作答 3 元＋訂正 2 元）' : '');
+  const amount = reward.earned + ' 元' + (reward.correctionBonus ? '（作答 3 元＋訂正或問答 2 元）' : '');
   row.append(el('td', task.title), el('td', task.date),
     el('td', amount), el('td', reward.deducted ? '−' + reward.deducted + ' 元' : '0 元'), el('td', status));
   return row;
