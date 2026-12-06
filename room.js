@@ -1,5 +1,5 @@
 import {auth, db, getMembership} from './firebase.js';
-import {curriculumReward, rewardFor, studyCompletedOn, taipeiDay} from './rewards.mjs?v=20261206-simple-check';
+import {canEarnCorrectionBonus, curriculumReward, rewardFor, studyCompletedOn, taipeiDay} from './rewards.mjs?v=20261206-correction-rewards';
 import {examDate, mondayOf, shiftDay, validDay} from './gezhi-plan.mjs?v=20261203-ticket';
 import {curriculumStart, curriculumTasks, examCountdown} from './gezhi-curriculum.mjs?v=20261206-sections';
 import {renderGezhi} from './gezhi-view.js?v=20261206-sections';
@@ -102,6 +102,8 @@ function studyControls(task) {
   const planned = task.kind === 'curriculum';
   const log = planned ? task.log : records.studyProgress[task.id];
   const completedOn = studyCompletedOn(log);
+  const correctionEligible = canEarnCorrectionBonus(task);
+  const corrected = Boolean(completedOn && log?.correctedAt);
   const controls = el('div', '', 'study-controls');
   const completion = el('div', '', 'study-completion');
   const check = document.createElement('input');
@@ -109,7 +111,9 @@ function studyControls(task) {
   check.checked = Boolean(completedOn);
   check.disabled = Boolean(completedOn) || role !== 'student';
   const label = el('label', '', 'study-check');
-  label.append(check, document.createTextNode(task.key === 'tutor' ? '已完成今天的英文課' : '已完成任務'));
+  const completionLabel = correctionEligible ? '已完成作答（＋3 元）'
+    : task.key === 'tutor' ? '已完成今天的英文課' : '已完成任務';
+  label.append(check, document.createTextNode(completionLabel));
   check.addEventListener('change', async () => {
     check.disabled = true;
     message('');
@@ -133,12 +137,33 @@ function studyControls(task) {
   dateLabel.append(date);
   completion.append(label, dateLabel);
   controls.append(completion);
+  if (correctionEligible) {
+    const correctionCheck = document.createElement('input');
+    correctionCheck.type = 'checkbox';
+    correctionCheck.checked = corrected;
+    correctionCheck.disabled = !completedOn || corrected || role !== 'student';
+    const correctionLabel = el('label', '', 'study-check');
+    correctionLabel.append(correctionCheck, document.createTextNode('已用 ChatGPT 完成訂正（＋2 元）'));
+    correctionCheck.addEventListener('change', async () => {
+      correctionCheck.disabled = true;
+      message('');
+      try { await saveStudyTask(task, {}, {correction: 'complete'}); }
+      catch (error) { correctionCheck.checked = false; correctionCheck.disabled = false; message(error.message); }
+    });
+    controls.append(correctionLabel);
+    if (canReviewCompletion && corrected) {
+      controls.append(action('取消訂正勾選', async () => {
+        await saveStudyTask(task, {}, {correction: 'clear'});
+      }));
+    }
+  }
   if (role === 'student' && completedOn) {
     controls.append(el('small', '誤勾或日期有誤，請家長更正。', 'muted'));
   }
   if (canReviewCompletion && completedOn) {
     controls.append(action('清除勾選', async () => {
-      if (window.confirm('清除此任務的勾選與完成日期？備註會保留，零用金會重新計算。')) {
+      const prompt = corrected ? '清除作答勾選也會清除訂正勾選。要繼續嗎？' : '清除此任務的勾選與完成日期？';
+      if (window.confirm(prompt + '備註會保留，零用金會重新計算。')) {
         await saveStudyTask(task, {}, {review: 'clear'});
       }
     }));
@@ -194,7 +219,8 @@ function taskLine(task) {
   if (planned) {
     const reward = curriculumReward(task, today);
     if (overdue) status = '待補做';
-    if (reward.earned) status += ' · 獎勵 ' + reward.earned + ' 元';
+    if (reward.correctionBonus) status += ' · 作答 ＋3 元 · 訂正 ＋2 元';
+    else if (reward.earned) status += ' · 獎勵 ' + reward.earned + ' 元';
     if (reward.deducted) status += ' · 逾期扣 1 元';
   }
   if (task.description || task.notes) entry.append(el('p', task.description || task.notes, 'task-section'));
@@ -244,10 +270,13 @@ function queueStudyNote(task, value) {
   noteDrafts.set(task.id, draft);
 }
 
-async function saveStudyTask(task, fields, {complete = false, review, date} = {}) {
+async function saveStudyTask(task, fields, {complete = false, correction, review, date} = {}) {
   const planned = task.kind === 'curriculum';
   if (!role || !uid) throw new Error('請重新登入後再儲存。');
   if (review && !canReviewCompletion) throw new Error('只有指定家長可以更正完成日期或清除勾選。');
+  if (correction && (!canEarnCorrectionBonus(task) || (correction === 'clear' ? !canReviewCompletion : role !== 'student'))) {
+    throw new Error('目前無法變更這項任務的訂正勾選。');
+  }
   if (review === 'correct' && (!validDay(date) || date < '2020-01-01' || date > taipeiDay(new Date()))) {
     throw new Error('請填寫有效的完成日期，日期須在今天或以前。');
   }
@@ -268,7 +297,24 @@ async function saveStudyTask(task, fields, {complete = false, review, date} = {}
       patch.completionReview = {action: review, previousDate: stored.dateOverride || stored.completedAt,
         reviewedAt: serverTimestamp(), reviewedBy: reviewer};
       patch.dateOverride = review === 'correct' ? Timestamp.fromDate(new Date(date + 'T00:00:00+08:00')) : null;
-      if (review === 'clear') patch.completedAt = null;
+      if (review === 'clear') {
+        patch.completedAt = null;
+        if (stored.correctedAt) patch.correctedAt = null;
+      }
+    } else if (correction) {
+      if (!expected?.completedAt || !stored?.completedAt?.isEqual(expected.completedAt)) {
+        throw new Error('作答完成紀錄已更新，請重新確認。');
+      }
+      if (correction === 'clear') {
+        if (!stored.correctedAt) return;
+        if (!expected.correctedAt || !stored.correctedAt.isEqual(expected.correctedAt)) {
+          throw new Error('訂正紀錄已更新，請重新確認。');
+        }
+        patch.correctedAt = null;
+      } else {
+        if (stored.correctedAt) return;
+        patch.correctedAt = serverTimestamp();
+      }
     } else {
       if (complete && stored?.completedAt) return;
       if (complete) patch.completedAt = serverTimestamp();
@@ -286,8 +332,9 @@ function ledgerLine([task, reward]) {
   let status = reward.completedOn ? (listening ? '整回完成 ' : '完成 ') + reward.completedOn
     : listening && earnedFor(task.id) === 3 ? '待錯題重練' : '尚未完成';
   if (reward.unknown) status += ' · 部分完成時間未記錄';
+  const amount = reward.earned + ' 元' + (reward.correctionBonus ? '（作答 3 元＋訂正 2 元）' : '');
   row.append(el('td', task.title), el('td', task.date),
-    el('td', reward.earned + ' 元'), el('td', reward.deducted ? '−' + reward.deducted + ' 元' : '0 元'), el('td', status));
+    el('td', amount), el('td', reward.deducted ? '−' + reward.deducted + ' 元' : '0 元'), el('td', status));
   return row;
 }
 

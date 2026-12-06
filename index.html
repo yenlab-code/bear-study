@@ -61,9 +61,19 @@
       </div>
       <details id="reward-details" hidden>
         <summary>規則與明細</summary>
-        <p><strong>格致備考</strong>　完成一項得 3 元，逾期每項扣 1 元一次。逾期補完成後，該項淨得 2 元。</p>
-        <p><strong>每日英聽</strong>　原訂日期當天或提前完成首次作答得 3 元，當天或提前全對或完成錯題重練再加 2 元，每回最多 5 元。逾期後，每回每天扣 1 元，直到整回及必要的錯題重練完成。逾期完成不補發準時獎勵。</p>
-        <p class="muted">到期日及完成日以台灣時間計算。完成日期採伺服器同步時間。累積可領為獎勵減逾期扣款與已領款項，最低 0 元。累計已領 <span id="paid">0</span> 元。</p>
+        <h3>格致備考任務</h3>
+        <ul>
+          <li>做完一項任務，回卡片勾選，就有 <strong>3 元</strong>。</li>
+          <li>用 ChatGPT 訂正完國語、英語或數學練習的錯題，再回同一張卡勾「已用 ChatGPT 完成訂正」，就多 <strong>2 元</strong>。每張卡可以加一次，隔天訂正也可以。這份練習全對就領作答的 3 元。</li>
+          <li>超過卡片上的日期才做完，這項任務只扣 <strong>1 元</strong>。例如數學晚了兩天才做完，作答 3 元加訂正 2 元，再扣 1 元，最後是 4 元。</li>
+        </ul>
+        <h3>每日網站英聽</h3>
+        <ul>
+          <li>在卡片日期當天或之前答完 18 題，就有 <strong>3 元</strong>。</li>
+          <li>在卡片日期當天或之前，第一次就答全對，或重練完所有錯題，再加 <strong>2 元</strong>。一回最多 5 元。</li>
+          <li>過了卡片日期，這一回還沒答完或還有錯題沒重練，只扣 <strong>1 元</strong>。晚幾天都扣一樣的金額。只算準時做完的部分，例如週一答完 18 題、週四才補完週一那回的錯題，這回就是 3 元減 1 元，最後是 2 元。</li>
+        </ul>
+        <p class="muted">日期按台灣時間算。現在可以領的錢，是獎勵減去扣款，再減去已領的錢，最低是 0 元。到目前為止已領 <span id="paid">0</span> 元。</p>
         <div class="tablewrap reward-ledger">
           <table>
             <thead><tr><th scope="col">任務</th><th scope="col">到期日</th><th scope="col">獎勵</th><th scope="col">逾期扣款</th><th scope="col">完成狀態</th></tr></thead>
@@ -218,6 +228,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./room.js?v=20261206-sections"></script>
+  <script type="module" src="./room.js?v=20261206-correction-rewards"></script>
 </body>
 </html>
