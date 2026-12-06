@@ -5,12 +5,12 @@ import {rewardFor, taipeiDay} from '../site/rewards.mjs';
 const task = {kind: 'listening', date: '2026-11-30'};
 const stamp = day => ({toDate: () => new Date(day + 'T12:00:00+08:00')});
 
-test('unfinished tasks accumulate one dollar per overdue day and stop on the full completion date', () => {
+test('each overdue round deducts one dollar whether it is unfinished or completed late', () => {
   assert.equal(rewardFor(task, {}, {}, '2026-11-30').deducted, 0);
   assert.equal(rewardFor(task, {}, {}, '2026-12-01').deducted, 1);
-  assert.equal(rewardFor(task, {}, {}, '2026-12-03').deducted, 3);
+  assert.equal(rewardFor(task, {}, {}, '2026-12-03').deducted, 1);
   const result = rewardFor(task, {earned: 5, firstCompletedAt: stamp('2026-12-02'), completedAt: stamp('2026-12-03')}, {}, '2026-12-10');
-  assert.equal(result.deducted, 3);
+  assert.equal(result.deducted, 1);
   assert.equal(result.earned, 0);
 });
 
@@ -20,8 +20,8 @@ test('first stage gets three dollars on time and late correction gets no bonus',
   assert.equal(rewardFor(task, state, {}, '2026-12-01').deducted, 1);
   const result = rewardFor(task, {...state, earned: 5, completedAt: stamp('2026-12-02')}, {}, '2026-12-07');
   assert.equal(result.earned, 3);
-  assert.equal(result.deducted, 2);
-  assert.equal(result.earned - result.deducted, 1);
+  assert.equal(result.deducted, 1);
+  assert.equal(result.earned - result.deducted, 2);
 });
 
 test('full completion on time and the confirmed prelaunch record get five dollars once', () => {

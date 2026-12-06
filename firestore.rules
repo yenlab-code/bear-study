@@ -113,7 +113,9 @@ service cloud.firestore {
       return value == null || (value is int && value >= min && value <= max);
     }
     function dateEditor(uid) {
-      return parent(uid) && member().get('reviewStudyCompletion', false) == true;
+      let viewer = member();
+      return viewer.role == 'parent' && viewer.studentUid == uid
+        && viewer.get('reviewStudyCompletion', false) == true;
     }
     function validCompletionDate(value) {
       return value is timestamp && value >= timestamp.date(2020, 1, 1)
@@ -132,18 +134,30 @@ service cloud.firestore {
       let previous = old.get('dateOverride', null);
       let override = data.get('dateOverride', null);
       let review = data.get('completionReview', {});
-      return dateEditor(uid) && before is timestamp
-        && data.diff(old).affectedKeys().hasOnly(['completedAt', 'dateOverride', 'completionReview', 'updatedAt'])
+      return before is timestamp && dateEditor(uid)
+        && data.diff(old).affectedKeys().hasOnly(['completedAt', 'dateOverride', 'completionReview', 'correctedAt', 'updatedAt'])
         && data.updatedAt == request.time
         && review.keys().hasOnly(['action', 'previousDate', 'reviewedAt', 'reviewedBy'])
         && review.reviewedAt == request.time && review.reviewedBy == request.auth.uid
         && review.previousDate == (previous == null ? before : previous)
-        && ((review.action == 'correct' && data.completedAt == before && validCompletionDate(override))
-          || (review.action == 'clear' && data.get('completedAt', null) == null && override == null));
+        && ((review.action == 'correct' && data.completedAt == before && validCompletionDate(override)
+            && data.get('correctedAt', null) == old.get('correctedAt', null))
+          || (review.action == 'clear' && data.get('completedAt', null) == null && override == null
+            && data.get('correctedAt', null) == null));
+    }
+    function studyCorrection(uid, id, data, old) {
+      let before = old.get('correctedAt', null);
+      let after = data.get('correctedAt', null);
+      return before == after || (
+        id.matches('task-gz116-v1-' + data.originalDate + '-(bookchinese|bookenglish|bookmath|combined)')
+        && old.get('completedAt', null) is timestamp
+        && data.diff(old).affectedKeys().hasOnly(['correctedAt', 'updatedAt'])
+        && (before == null ? student(uid) && after == request.time : dateEditor(uid) && after == null)
+      );
     }
     function gezhiLog(id, data, old) {
       return data.keys().hasOnly(['originalDate', 'plannedMinutes', 'taskTitle', 'taskSubject', 'taskDescription', 'updatedAt', 'completedAt', 'dateOverride', 'completionReview',
-          'scheduledDate', 'cancelled', 'adjustReason', 'inClass', 'actualMinutes', 'firstCorrect', 'firstTotal',
+          'correctedAt', 'scheduledDate', 'cancelled', 'adjustReason', 'inClass', 'actualMinutes', 'firstCorrect', 'firstTotal',
           'cause', 'notes', 'original', 'correction', 'goal1', 'goal2', 'speakingDate',
           'content', 'usage', 'coherence', 'interaction', 'clarity', 'reviewDate', 'retry0', 'retry1', 'retry2'])
         && planDate(data.originalDate) && id.matches('task-gz116-v1-' + data.originalDate + '-[a-zA-Z]+')
@@ -179,10 +193,12 @@ service cloud.firestore {
         || (id.matches('book-(math|eng|zh|mock|feg|idioms|faf|cambridge)') && parent(uid)
           && data.keys().hasOnly(['status', 'unit', 'pages', 'updatedAt'])
           && optionalText(data, 'status', 60) && optionalText(data, 'unit', 120) && optionalText(data, 'pages', 60))
-        || (id.matches('task-gz116-v1-.*') && gezhiLog(id, data, old)
-          && (reviewedCompletion(uid, data, old) || (ordinaryCompletion(uid, data, old)
-            && (!data.diff(old).affectedKeys().hasAny(['scheduledDate', 'cancelled', 'adjustReason'])
-              || (parent(uid) && old.get('completedAt', null) == null)))))
+        || (id.matches('task-gz116-v1-.*')
+          && (!data.diff(old).affectedKeys().hasAny(['scheduledDate', 'cancelled', 'adjustReason'])
+            || (parent(uid) && old.get('completedAt', null) == null))
+          && (reviewedCompletion(uid, data, old)
+            || (ordinaryCompletion(uid, data, old) && studyCorrection(uid, id, data, old)))
+          && gezhiLog(id, data, old))
       );
     }
     function studyWrite(uid, id, data, old) {

@@ -173,3 +173,41 @@ for (const [path, metadata] of [[gezhi + reviewedTask.id, {originalDate: reviewe
     ['completedAt', 'updatedAt']);
 }
 console.log('Study checkmarks, optional notes, authorized date changes and note-preserving resets verified.');
+
+const bonusTasks = curriculumTasks();
+for (const key of ['bookmath', 'bookchinese', 'bookenglish', 'combined', 'bookaptitude', 'recap']) {
+  const task = bonusTasks.find(item => item.key === key);
+  const path = gezhi + task.id;
+  const original = {originalDate: task.originalDate, plannedMinutes: task.minutes, taskTitle: task.title,
+    taskSubject: task.subject, taskDescription: task.description, notes: 'Keep this note'};
+  const correctNow = ['correctedAt', 'updatedAt'];
+  // Use a second math/English task when the first was already used by the completion tests.
+  const testTask = ['bookmath', 'bookenglish'].includes(key) ? bonusTasks.filter(item => item.key === key)[2] : task;
+  const testPath = testTask === task ? path : gezhi + testTask.id;
+  Object.assign(original, {originalDate: testTask.originalDate, plannedMinutes: testTask.minutes,
+    taskTitle: testTask.title, taskSubject: testTask.subject, taskDescription: testTask.description});
+  await save(testPath, original, student, 403, ['completedAt', ...correctNow]);
+  const completion = await save(testPath, original, student, 200, ['completedAt', 'updatedAt']);
+  const completedAt = completion.writeResults[0].transformResults[0];
+  const done = {...original, completedAt};
+  const eligible = ['bookmath', 'bookchinese', 'bookenglish', 'combined'].includes(key);
+  await save(testPath, done, stranger, 403, correctNow);
+  await save(testPath, done, dateParent, 403, correctNow);
+  await save(testPath, {...done, correctedAt: {timestampValue: '2025-12-05T16:00:00Z'}}, student, 403, 'updatedAt');
+  const result = await save(testPath, done, student, eligible ? 200 : 403, correctNow);
+  if (!eligible) continue;
+  const correctedAt = result.writeResults[0].transformResults[0];
+  const corrected = {...done, correctedAt};
+  await save(testPath, done, student, 403, correctNow);
+  await save(testPath, {...done, correctedAt: null}, student, 403, 'updatedAt');
+  await save(testPath, {...done, correctedAt: null}, parent, 403, 'updatedAt');
+  await save(testPath, {...corrected, notes: 'Updated note'}, student, 200, 'updatedAt');
+  await save(testPath, {...corrected, notes: 'Updated note', correctedAt: null}, dateParent, 200, 'updatedAt');
+  assert.equal((await save(testPath, {...done, notes: 'Updated note'}, student, 200, correctNow)).writeResults.length, 1);
+  const clear = {...done, completedAt: null, dateOverride: null, notes: 'Updated note',
+    completionReview: {action: 'clear', previousDate: completedAt, reviewedBy: dateParent}};
+  const reviewStamps = ['completionReview.reviewedAt', 'updatedAt'];
+  await save(testPath, {...clear, correctedAt}, dateParent, 403, reviewStamps);
+  await save(testPath, {...clear, correctedAt: null}, dateParent, 200, reviewStamps);
+}
+console.log('Correction checkmarks verified: eligible completed tasks, server timestamps, deduplication and authorized resets.');

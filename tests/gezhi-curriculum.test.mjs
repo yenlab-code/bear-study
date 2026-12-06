@@ -92,11 +92,11 @@ test('Taiwan exam countdown uses real calendar days', () => {
 
 test('new task penalty is once, with one three-dollar reward after late completion', () => {
   const [task] = curriculumTasks();
-  assert.deepEqual(curriculumReward(task, task.date), {completedOn: '', earned: 0, deducted: 0});
+  assert.deepEqual(curriculumReward(task, task.date), {completedOn: '', correctionBonus: 0, earned: 0, deducted: 0});
   assert.equal(curriculumReward(task, '2026-12-25').deducted, 1);
   const completedAt = {toDate: () => new Date('2026-12-06T16:00:00Z')};
   const done = curriculumTasks({[task.id]: {completedAt}}).find(record => record.id === task.id);
-  assert.deepEqual(curriculumReward(done, '2026-12-25'), {completedOn: '2026-12-07', earned: 3, deducted: 1});
+  assert.deepEqual(curriculumReward(done, '2026-12-25'), {completedOn: '2026-12-07', correctionBonus: 0, earned: 3, deducted: 1});
   const moved = curriculumTasks({[task.id]: {scheduledDate: '2026-12-07', completedAt}})
     .filter(record => record.id === task.id);
   assert.equal(moved.length, 1);
@@ -108,7 +108,26 @@ test('date corrections and cleared checkmarks recalculate the same task reward',
   const completedAt = new Date('2026-12-06T16:00:00Z');
   const dateOverride = new Date('2026-12-05T16:00:00Z');
   const reviewed = {...task, log: {completedAt, dateOverride, notes: '保留備註'}};
-  assert.deepEqual(curriculumReward(reviewed, '2026-12-07'), {completedOn: '2026-12-06', earned: 3, deducted: 0});
+  assert.deepEqual(curriculumReward(reviewed, '2026-12-07'), {completedOn: '2026-12-06', correctionBonus: 0, earned: 3, deducted: 0});
   reviewed.log.completedAt = null;
-  assert.deepEqual(curriculumReward(reviewed, '2026-12-07'), {completedOn: '', earned: 0, deducted: 1});
+  assert.deepEqual(curriculumReward(reviewed, '2026-12-07'), {completedOn: '', correctionBonus: 0, earned: 0, deducted: 1});
+});
+
+test('eligible practice gets one two-dollar bonus even when the correction is done later', () => {
+  const tasks = curriculumTasks();
+  const completedAt = new Date('2026-12-07T09:00:00+08:00');
+  const correctedAt = new Date('2026-12-15T17:00:00+08:00');
+  for (const key of ['bookchinese', 'bookenglish', 'bookmath', 'combined']) {
+    const task = {...tasks.find(item => item.key === key), date: '2026-12-06'};
+    const log = {completedAt, correctedAt};
+    assert.deepEqual(curriculumReward({...task, log}, '2026-12-15'),
+      {completedOn: '2026-12-07', correctionBonus: 2, earned: 5, deducted: 1});
+    assert.equal(curriculumReward({...task, log: {completedAt}}, '2026-12-15').earned, 3);
+    assert.equal(curriculumReward({...task, log: {correctedAt}}, '2026-12-15').earned, 0);
+    assert.equal(curriculumReward({...task, date: '2026-12-07', log}, '2026-12-15').deducted, 0);
+  }
+  for (const key of ['bookaptitude', 'tutor', 'recap']) {
+    const task = tasks.find(item => item.key === key);
+    assert.equal(curriculumReward({...task, log: {completedAt, correctedAt}}, '2026-12-15').earned, 3);
+  }
 });
